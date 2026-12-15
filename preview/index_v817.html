@@ -2515,11 +2515,8 @@ function eventTimeMs(e){
      指が重なるたびに 1 本まるごと落ちる（実測：62 タップ中 9 回が消えた）。
    → pointerdown は 1 回 = 1 入力として必ず受ける。 */
 function pressDir(dir, tMs, viaPointer){
-  if (REPLAY.active) {                                   // ★v8.2 リプレイ中は滑りの入力を受け付けない
-    // ★v8.17 ゴール後の自動リプレイは、画面をタップしたらリザルトへ（始まって 0.8 秒はゴールの連打で飛ばないよう無視）
-    if (REPLAY.auto && !REPLAY.sample && REPLAY.autoAt && performance.now() - REPLAY.autoAt > 800) closeReplay();
-    return;
-  }
+  if (rotLocked()) return;                               // ★v8.17 「たてにしてね」を出している間はキーの入力も受け付けない
+  if (REPLAY.active) return;                             // ★v8.2 リプレイ中は滑りの入力を受け付けない
   if (!viaPointer && heldDirs.size > 0 && !heldDirs.has(dir)) return;
   heldDirs.add(dir);
   handleTurnInput(dir, tMs);
@@ -2551,6 +2548,13 @@ stage.addEventListener('pointerdown', function(e){
   pointerDirs.set(e.pointerId, dir);
   pressDir(dir, eventTimeMs(e), true);                   // pointerdown 1回 = 1入力
 }, { passive:false });
+
+/* ★v8.17 ゴール後の自動リプレイは、画面をタップしたらリザルトへ（左右キーでは飛ばさない。始まって 0.8 秒はゴールの連打で飛ばないよう無視）。
+   ★pointerdown で閉じない：指を離したときの click が、同じ場所に出てきたリザルトのボタンや協賛リンクに当たってしまう */
+stage.addEventListener('click', function(e){
+  if (e.target.closest('button, a')) return;
+  if (REPLAY.active && REPLAY.auto && !REPLAY.sample && REPLAY.autoAt && performance.now() - REPLAY.autoAt > 800) closeReplay();
+});
 
 function releasePointer(e){
   var dir = pointerDirs.get(e.pointerId);
@@ -5419,9 +5423,16 @@ if (window.ResizeObserver) {
    メインループ
    ========================================================================= */
 var ROT_MQ = window.matchMedia ? window.matchMedia('(orientation: landscape) and (max-height: 500px)') : null;   // ★v8.17
+function rotLocked(){ return !!(ROT_MQ && ROT_MQ.matches); }
+var FRAME_LAST = performance.now();   // ひとつ前のコマの時刻（リプレイを止めている時間を数える）
 function frame(now){
-  // ★v8.17 横向きで「たてにしてね」を出している間は、滑走・カウントダウンを進めない（時間も止める）
-  if (ROT_MQ && ROT_MQ.matches && !REPLAY.active && G) { G.lastMs = now; requestAnimationFrame(frame); return; }
+  var gapMs = Math.max(0, now - FRAME_LAST); FRAME_LAST = now;
+  // ★v8.17 横向きで「たてにしてね」を出している間は、滑走・カウントダウン・リプレイ・見本を進めない（時間も止める）
+  if (rotLocked() && G) {
+    if (REPLAY.active) { REPLAY.t0 += gapMs; if (REPLAY.endAt !== null) REPLAY.endAt += gapMs; if (REPLAY.autoAt) REPLAY.autoAt += gapMs; }   // 止めた分だけ開始時刻をずらす
+    else G.lastMs = now;
+    requestAnimationFrame(frame); return;
+  }
   // ★v8.2 リプレイ中は update（判定・採点・動き）を一度も呼ばない。記録を描くだけ（§32.11）
   // ★v8.3 前から見る視点はリプレイの中だけ（描くだけ。update は呼ばない）
   if (REPLAY.active) { replayStep(now); if (REPLAY.view === 'normal') render(); else { fvLerp(now); renderFront(); } }
