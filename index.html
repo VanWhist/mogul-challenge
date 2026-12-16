@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.16 -->
+<!-- MOGUL CHALLENGE v8.20 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -250,6 +250,9 @@
   #resBtnRow,#startBtnRow,#startSubRow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;}
   /* START は主操作なので単独の行。RANKING / HELP は 1 段下げて小さく（§19.5） */
   .bigbtn.sm{font-size:11px;padding:9px 14px;margin-top:9px;letter-spacing:.08em;}
+  /* ★v8.17 狭い画面では下の小さいボタンを詰めて 1 行に収める（♪ だけ 2 行目に落ちて、協賛枠が画面の外へ押し出されていた） */
+  #stage.narrow #startSubRow,#stage.narrow #tourSubRow{gap:4px;}
+  #stage.narrow #startSubRow .bigbtn.sm,#stage.narrow #tourSubRow .bigbtn.sm{padding:9px 6px;letter-spacing:0;}
   /* 構成ごとの上限（§18.5）。ハードコードせず CONFIG から計算した値を入れる */
   #ovMax{font-size:10px;letter-spacing:.08em;color:#7fe0b0;margin-top:5px;}
   /* あそびかた（§19.5） */
@@ -439,6 +442,19 @@
   /* ★v8.8 画面の中央より少し上に「REPLAY」（城さん）。押せない・触れても何も起きない。見本（sampling）では出さない */
   /* ★r4（城さん「もう少し上。テレビだと頭に重なる」）：上の HUD（BALANCE の枠の下 ≒ 112px）のすぐ下。
      背の高い画面だけ少し下げる（上から 17%）。テレビの視点の頭よりいつも上になる */
+  /* ★v8.17 横向き（高さが低い）ときは全面で「たてにしてね」。滑走はその間止める */
+  #rotateOv{display:none;position:fixed;inset:0;z-index:9999;background:#0d1b2a;color:#fff;align-items:center;justify-content:center;
+    text-align:center;font-size:20px;font-weight:900;line-height:1.6;}
+  #rotateOv span{font-size:13px;font-weight:700;opacity:.75;}
+  #rotateOv b{color:#ffd54a;}
+  #rotateIcon{font-size:44px;display:block;width:1.2em;margin:0 auto 10px;transform:rotate(90deg);animation:rotHint 1.6s ease-in-out infinite;}
+  #trickNote{height:auto;min-height:12px;}   /* ★v8.17 技の説明が 2 行になると下の COURSE の行にかぶっていた */
+  @keyframes rotHint{0%,30%{transform:rotate(90deg);}60%,100%{transform:rotate(0deg);}}
+  @media (orientation: landscape) and (max-height: 500px){ #rotateOv{display:flex;} }
+  /* ★v8.17 自動リプレイ中は「タップでスキップ」 */
+  #replaySkip{position:absolute;left:0;right:0;top:calc(max(120px, 17%) + 40px);z-index:3;display:none;text-align:center;pointer-events:none;
+    font-size:12px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);}
+  body.replaying.rpAuto #replaySkip{display:block;}
   #replayBig{position:absolute;left:0;right:0;top:max(120px, 17%);z-index:3;display:none;text-align:center;pointer-events:none;}
   body.replaying #replayBig{display:block;}
   #replayBig{font-size:15px;font-weight:900;letter-spacing:.32em;color:#fff;}
@@ -509,6 +525,7 @@
 
   <div class="hud" id="judgeText"></div>
   <div id="replayBig">REPLAY</div>
+  <div id="replaySkip">画面をタップでスキップ</div>
 
   <div id="countdown" class="hidden"></div>
 
@@ -2498,6 +2515,7 @@ function eventTimeMs(e){
      指が重なるたびに 1 本まるごと落ちる（実測：62 タップ中 9 回が消えた）。
    → pointerdown は 1 回 = 1 入力として必ず受ける。 */
 function pressDir(dir, tMs, viaPointer){
+  if (rotLocked()) return;                               // ★v8.17 「たてにしてね」を出している間はキーの入力も受け付けない
   if (REPLAY.active) return;                             // ★v8.2 リプレイ中は滑りの入力を受け付けない
   if (!viaPointer && heldDirs.size > 0 && !heldDirs.has(dir)) return;
   heldDirs.add(dir);
@@ -2524,12 +2542,21 @@ window.addEventListener('keyup', function(e){
 stage.addEventListener('pointerdown', function(e){
   soundUnlock();                                         // iOS は利用者が触るまで音を出せない
   if (e.target.closest('button')) return;                // HUD ボタンは対象外
+  // ★v8.17 リプレイ中は滑りの入力がない。ここで preventDefault すると、iPhone（WebKit）で click が来ず、タップでスキップできない版がある
+  if (REPLAY.active) return;
   e.preventDefault();
   var rect = stage.getBoundingClientRect();
   var dir = (e.clientX - rect.left) < rect.width / 2 ? SIDE_LEFT : SIDE_RIGHT;
   pointerDirs.set(e.pointerId, dir);
   pressDir(dir, eventTimeMs(e), true);                   // pointerdown 1回 = 1入力
 }, { passive:false });
+
+/* ★v8.17 ゴール後の自動リプレイは、画面をタップしたらリザルトへ（左右キーでは飛ばさない。始まって 0.8 秒はゴールの連打で飛ばないよう無視）。
+   ★pointerdown で閉じない：指を離したときの click が、同じ場所に出てきたリザルトのボタンや協賛リンクに当たってしまう */
+stage.addEventListener('click', function(e){
+  if (e.target.closest('button, a')) return;
+  if (REPLAY.active && REPLAY.auto && !REPLAY.sample && REPLAY.autoAt && performance.now() - REPLAY.autoAt > 800) closeReplay();
+});
 
 function releasePointer(e){
   var dir = pointerDirs.get(e.pointerId);
@@ -2547,7 +2574,10 @@ window.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 
 // RESTART / RETRY は同じ seed で同じコースを作り直し、そのままカウントダウンへ（§27）
 document.getElementById('btnRestart').addEventListener('click', function(){ resetGame(); startCountdown(); });
-document.getElementById('btnRetry').addEventListener('click',   function(){ resetGame(); startCountdown(); });
+document.getElementById('btnRetry').addEventListener('click',   function(){
+  if (G && G.pbInfo && G.pbInfo.tutorial) { goTour(); return; }   // ★v8.17 チュートリアルのあとは同じ設定でやり直さず、ツアー画面へ
+  resetGame(); startCountdown();
+});
 document.getElementById('btnStart').addEventListener('click',   function(){ startCountdown(); });
 /* HOME（§19.3）— 滑走中でもリザルト表示中でも、確認なしでスタート画面へ戻す。
    このランは破棄する（記録は残さない）。押しっぱなしのキー／指の状態も必ず捨てる。 */
@@ -3138,7 +3168,7 @@ function renderResultMode(s){
   var tour = !!(info && info.tour);
   document.getElementById('resTour').innerHTML = tour ? tourTableHtml(info) : '';
   bNext.hidden = !(tour && info.next);
-  bRetry.textContent = tour ? 'もう一度' : 'RETRY';
+  bRetry.textContent = (info && info.tutorial) ? '大会へ進む' : tour ? 'もう一度' : 'RETRY';   // ★v8.17 チュートリアルのあとは大会へ
   // 通過したら「次の大会へ」を主ボタンにする。届かなかったら「もう一度」が主（§32.6）
   bRetry.classList.toggle('ghost', tour && !!info.next);
   var cmp = tour;
@@ -3598,8 +3628,10 @@ function tutFirstTarget(){
 
 /* ★v7.8 チュートリアルの間だけ、難易度と技をチュートリアル用にする。終わったら必ず戻す */
 var TUT_SAVED = null, TUT_STARTING = false;
+var TUT_STOP_STAGES = ['turnStop1', 'turnStop2', 'airSet', 'airGrab', 'airLand'];   // ★v8.17 止めて教える段階
 function tutApplySettings(){
-  if (!TUT_SAVED) TUT_SAVED = { diff: CONFIG.difficulty, a1: CONFIG.selectedAir1, a2: CONFIG.selectedAir2 };
+  if (!TUT_SAVED) TUT_SAVED = { diff: CONFIG.difficulty, a1: CONFIG.selectedAir1, a2: CONFIG.selectedAir2, courseM: CONFIG.courseLengthM };
+  CONFIG.courseLengthM = FREE_COURSE_M;     // ★v8.17 チュートリアルはコブの本数を前提にしている。大会のコース長（220m など）では足りない
   CONFIG.difficulty = CONFIG.tutDifficulty;
   applyDifficultyTuning(CONFIG.tutDifficulty);
   CONFIG.selectedAir1 = CONFIG.tutAir1;
@@ -3611,6 +3643,7 @@ function tutRestoreSettings(){
   applyDifficultyTuning(TUT_SAVED.diff);
   CONFIG.selectedAir1 = TUT_SAVED.a1;
   CONFIG.selectedAir2 = TUT_SAVED.a2;
+  if (TUT_SAVED.courseM) CONFIG.courseLengthM = TUT_SAVED.courseM;   // ★v8.17
   TUT_SAVED = null;
 }
 
@@ -3727,6 +3760,7 @@ function tutPostMove(dt){
 
   if (name === 'turnStop1' || name === 'turnStop2') {
     var m = T.target;
+    if (m && m.result !== null) { m = T.target = tutFirstTarget(); }   // ★v8.17 もう判定済みなら次のコブで止める
     if (!m) { tutEnter(T.i + 1); return; }
     if (G.playerD >= m.d) {                 // ★判定ラインちょうどで止める
       G.playerD = m.d;
@@ -3741,6 +3775,7 @@ function tutPostMove(dt){
     if (tutJudgedCount() - T.base >= need) { tutHideSide(); tutEnter(T.i + 1); }
   } else if (name === 'airSet') {
     var a = T.air;
+    if (!a || a.setDone || a.stage === 'flight' || a.result !== null) { tutEnter(T.i + 1); return; }   // ★v8.17 もう済んでいる・通り過ぎた
     if (a && !a.setDone && G.playerD >= a.dSet) {   // ★セットの理想位置ちょうどで止める
       G.playerD = a.dSet;
       T.wait = true;
@@ -3752,6 +3787,7 @@ function tutPostMove(dt){
     var g = T.air;
     // 空中のボーナスを受け付ける範囲のまん中で止める
     var gu = (CONFIG.grabFromU + CONFIG.grabToU) / 2;
+    if (!g || g.bonusOn || g.result !== null || (g.stage === 'flight' && g.u > gu + 0.05)) { tutEnter(T.i + 1); return; }   // ★v8.17 もう済んでいる・通り過ぎた
     if (g && g.stage === 'flight' && !g.bonusOn && g.u >= gu) {
       G.playerD = g.dLip + gu * (g.dLand - g.dLip);
       T.wait = true;
@@ -3761,6 +3797,7 @@ function tutPostMove(dt){
     }
   } else if (name === 'airLand') {
     var b = T.air;
+    if (!b || b.result !== null) { tutEnter(T.i + 1); return; }   // ★v8.17 もう着地（または転倒）している
     if (b && b.stage === 'flight' && b.result === null && G.playerD >= b.dLand) {
       G.playerD = b.dLand;                          // ★理想の着地点ちょうどで止める
       T.wait = true;
@@ -3776,8 +3813,11 @@ function tutInput(dir, tMs){
   var T = G.tut; if (!T) return false;
   if (T.free)   return false;               // 自由に滑る段階。本物の判定にそのまま渡す
   if (T.hold > 0) return true;              // メッセージを見せている間は無視
-  if (!T.wait) return false;                // ゆっくり／通常の段階は本物の判定に任せる
   var name = TUT_ORDER[T.i];
+  // ★v8.17 止めて教える段階（ターン1・2、エア①②③）では、止まる前のタップを捨てる。
+  //   本物の判定に流すと、止める条件（未判定・未セット・未グラブ・未着地）が二度と成り立たず、
+  //   古い説明のまま半分の速さでゴールまで滑ってしまっていた（城さん報告前の点検で発見 2026-11）
+  if (!T.wait) return TUT_STOP_STAGES.indexOf(name) >= 0;   // ゆっくり／通常の段階は本物の判定に任せる
 
   if (name === 'turnStop1' || name === 'turnStop2') {
     var m = T.target;
@@ -4089,6 +4129,8 @@ function showResult(){
   if (CONFIG.autoReplay && replayAvailable()) {        // ★v8.8 ゴールしたら自動でリプレイ（§32.17）。記録はもう残してある（finishRun）
     elResultOv.classList.remove('hidden');
     REPLAY.auto = true;
+    REPLAY.autoAt = performance.now();                  // ★v8.17 タップでスキップの受付開始
+    document.body.classList.add('rpAuto');
     if (totalAnimId) { cancelAnimationFrame(totalAnimId); totalAnimId = null; }   // 数え上げはリプレイのあとに見せる
     startReplay();
     return;
@@ -5382,7 +5424,17 @@ if (window.ResizeObserver) {
 /* =========================================================================
    メインループ
    ========================================================================= */
+var ROT_MQ = window.matchMedia ? window.matchMedia('(orientation: landscape) and (max-height: 500px)') : null;   // ★v8.17
+function rotLocked(){ return !!(ROT_MQ && ROT_MQ.matches); }
+var FRAME_LAST = performance.now();   // ひとつ前のコマの時刻（リプレイを止めている時間を数える）
 function frame(now){
+  var gapMs = Math.max(0, now - FRAME_LAST); FRAME_LAST = now;
+  // ★v8.17 横向きで「たてにしてね」を出している間は、滑走・カウントダウン・リプレイ・見本を進めない（時間も止める）
+  if (rotLocked() && G) {
+    if (REPLAY.active) { REPLAY.t0 += gapMs; if (REPLAY.endAt !== null) REPLAY.endAt += gapMs; if (REPLAY.autoAt) REPLAY.autoAt += gapMs; }   // 止めた分だけ開始時刻をずらす
+    else G.lastMs = now;
+    requestAnimationFrame(frame); return;
+  }
   // ★v8.2 リプレイ中は update（判定・採点・動き）を一度も呼ばない。記録を描くだけ（§32.11）
   // ★v8.3 前から見る視点はリプレイの中だけ（描くだけ。update は呼ばない）
   if (REPLAY.active) { replayStep(now); if (REPLAY.view === 'normal') render(); else { fvLerp(now); renderFront(); } }
@@ -5517,12 +5569,19 @@ function closeReplay(){
   G = REPLAY.realG; REPLAY.realG = null; REPLAY.active = false;
   heldDirs.clear(); pointerDirs.clear();
   document.body.classList.remove('replaying');
+  document.body.classList.remove('rpAuto');           // ★v8.17
   showJudge(null);
   updateHud();
   elResultOv.classList.remove('hidden');               // ★showResult は呼ばない（点のカウントアップや記録をやり直さない）
   // ★v8.8 自動のリプレイのあとは、ここで初めてリザルトを見るので、TOTAL の数え上げをここで見せる（記録には触れない）
-  if (REPLAY.auto) { REPLAY.auto = false; elResultOv.scrollTop = 0; if (G.score) countUpTotal(G.score.totalScore); }
+  if (REPLAY.auto) { REPLAY.auto = false; resGuardUntil = performance.now() + 500; elResultOv.scrollTop = 0; if (G.score) countUpTotal(G.score.totalScore); }
 }
+/* ★v8.17 自動リプレイが閉じてリザルトが出た直後 0.5 秒は、リザルトのボタン・リンクを受け付けない。
+   すばやく 2 回タップしたとき、2 回目が RETRY や協賛リンクに当たってしまうため */
+var resGuardUntil = 0;
+elResultOv.addEventListener('click', function(e){
+  if (performance.now() < resGuardUntil) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 document.getElementById('btnReplay').addEventListener('click', startReplay);
 document.getElementById('btnReplayClose').addEventListener('click', closeReplay);
 
@@ -5673,8 +5732,11 @@ var FV_LOOK = {
   // dwell：逆さの形を長く見せる（前からは、頭がこちら向き／向こう向きの間は短く、逆さの斜めが長く見える。動画どおり）
   dblFull:  { layout: true, armsIn: true, flipTilt: 17.5, dwell: 1.8 },
   // offAxis：体を横へ倒す最大の角度（＋で頭が画面の左）
-  cork1080: { offAxis: 80, tuckHold: true },
-  cork1440: { offAxis: 80, tuckHold: true },
+  /* ★v8.19 W杯（Ruka 2026-12-12 男子決勝）の第2エアを前から撮った映像に合わせた形（城さん OK 2026-12-16）。
+     頭が腰より下まで倒れ、板は × に交差、膝は抱え込みすぎない。
+     grabPlain：グラブしている間は v8.17 までの形（板をそろえて抱え込む）に戻す。× のままだと手が板から離れる */
+  cork1080: { offAxis: 132, leanPow: 0.9, tuckHold: true, bend: 0.6, cross: 0.8, grabPlain: true },
+  cork1440: { offAxis: 132, leanPow: 0.9, tuckHold: true, bend: 0.6, cross: 0.8, grabPlain: true },
   /* ★v8.12 コーク 720（グラブなしのとき）：城さんのウォータージャンプの動画（2026-09-29、正面・横）に合わせた形。
      体を横へ倒しながら、逆さの斜め（頭が左下）まで大きく倒して回る。膝は軽く曲げるだけ（抱え込まない）。
      逆さのあたりで板が × に交差し、片腕はストックごと外へ伸ばす。
@@ -5753,6 +5815,7 @@ function fvSkier(){
           var gs0 = lk0.grabs && lk0.grabs[gKind];         // ★v8.14 動画に合わせたグラブ（MUTE・TAIL）
           spin.gm = gs0 ? gAmt : 0;
           tuck *= lk0.bend + ((gs0 ? gs0.bend : lk0.bend) - lk0.bend) * spin.gm;
+          if (lk0.grabPlain) tuck = Math.min(1, tuck * (1 + (1 / lk0.bend - 1) * gAmt));   // ★v8.19
         }
       }
       else other = air.trick;
@@ -5843,6 +5906,7 @@ function fvSkier(){
   if (look && look.cross && airH > 0.05) {
     var gs = look.grabs && look.grabs[gKind], gm = gs ? (spin.gm || 0) : 0, crossM = gs ? gs.cross : look.cross;
     xwC = (look.cross + (crossM - look.cross) * gm) * Math.pow(Math.sin(Math.PI * spin.fr), 1.5) * (1 - spin.open);
+    if (look.grabPlain) xwC *= 1 - gAmt;              // ★v8.19
     if (gs) { muteW = gm * Math.min(1, 2.2 * Math.sin(Math.PI * spin.fr)); pullL = -(gs.d >= 0 ? 1 : -1) * gs.pull * muteW; }   // 着地前には手を放す。前をつかめば板先が上、テールなら板先が下
   }
   if (muteW > 0) {   // 左腕はストックごと外へ
@@ -6001,7 +6065,7 @@ function fvMakeCam(mode, st){
 }
 /* ---- 雪面（高さの網を奥から手前へ塗る。陰影でコブの列を見せる） ---- */
 /* ★v8.10 ナイターの会場か（W杯のツアーのときだけ。リプレイ中も同じ） */
-function isNightVenue(){ return !!(CONFIG.nightWC && TOUR.applied && TOUR.key === 'wc'); }
+function isNightVenue(){ return !!(CONFIG.nightWC && TOUR.applied && TOUR.key === 'wc' && !SAMPLE.on && !(G && (G.tut || G.fromTutorial))); }   // ★v8.17 チュートリアル・見本は昼
 /* ナイターの雪面：影は青みのある暗い灰色、照明の当たる面は少し暖かい白（動画の雪の色） */
 var FV_SHADES_NIGHT = (function(){
   var a = [];
@@ -6194,53 +6258,151 @@ function fvDrawFinish(cam, st){
 }
 
 /* ---- 選手 ---- */
-function fvDrawSkier(cam, st){
-  // ウェア：上は赤、パンツは白、膝当ては赤（城さん 2026-09-27、見本の動画に合わせる）。白いパンツは雪に溶けるので細い縁を付ける
-  var PANTS = '#f6f7f9', PANTS_EDGE = '#7d8a9b', KNEE = '#d23a2c', JACKET = '#d8412f', SKI = '#2b7bd9';
-  // 影（空中では小さく薄く。高さの手がかり）
-  var sh = fvP(cam, st.shadowX, st.groundY + 0.02, st.zs);
-  if (sh) {
-    var k = clamp(1 - st.airH / 4, 0.35, 1);
-    ctx.fillStyle = 'rgba(70,95,130,' + (0.22 * k).toFixed(3) + ')';
-    ctx.beginPath(); ctx.ellipse(sh.x, sh.y, 0.5 * sh.s * k, 0.16 * sh.s * k, 0, 0, Math.PI * 2); ctx.fill();
+/* ★v8.20 リプレイの選手（城さんが選んだ案B、2026-12-16）。W杯の映像の見え方に寄せた色。ロゴ・番号・国旗は入れない。
+   姿勢（fvSkier の返り値）は変えない。描き方だけ */
+var FV_WEAR = {
+  jacket: '#cf2f2a', jacketDark: '#8f1b1c', bib: '#1b2233', bibHi: '#39445e',
+  pants: '#f3f4f2', pantsShade: '#a9b7c4', pantsEdge: '#5a6d82', fold: 'rgba(90,109,130,.55)',
+  knee: '#cf2f2a', kneeDark: '#98201f',
+  helmet: '#151a22', helmetHi: '#5c6a7d', outline: '#0a1018', buff: '#11161e', frame: '#f1f3f5', lens: '#39424f', lensHi: '#b9c7d6',
+  boot: '#1d4fa8', bootHi: '#5b8fe0', bootEdge: '#0d1726',
+  ski: '#f4f6f7', skiEdge: '#93a2b1', skiMark: '#c4302b',
+  glove: '#ece7da', gloveEdge: '#8d8a80', pole: '#c9d0d6', poleEdge: '#5c6875'
+};
+function fvMix(a, b, t){ return { xg: a.xg + (b.xg - a.xg) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }; }
+/* 先へ行くほど太さが変わる腕・脚。o：t0・t1＝塗る区間（膝当てに使う）、shade＝影側の色、capA・capB＝端を丸める、grow＝縁の分の太り(px) */
+function fvLimb(cam, a, b, wa, wb, col, o){
+  var p = fvP(cam, a.xg, a.y, a.z), q = fvP(cam, b.xg, b.y, b.z); if (!p || !q) return;
+  var t0 = o.t0 === undefined ? 0 : o.t0, t1 = o.t1 === undefined ? 1 : o.t1, grow = o.grow || 0;
+  var dx = q.x - p.x, dy = q.y - p.y, len = Math.sqrt(dx * dx + dy * dy) || 0.001, nx = -dy / len, ny = dx / len;
+  var at = function(t){ return { x: p.x + dx * t, y: p.y + dy * t, r: (wa + (wb - wa) * t) / 2 * (p.s + (q.s - p.s) * t) + grow }; };
+  var u = at(t0), v = at(t1);
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.moveTo(u.x + nx * u.r, u.y + ny * u.r); ctx.lineTo(v.x + nx * v.r, v.y + ny * v.r);
+  ctx.lineTo(v.x - nx * v.r, v.y - ny * v.r); ctx.lineTo(u.x - nx * u.r, u.y - ny * u.r); ctx.closePath(); ctx.fill();
+  if (o.capA) { ctx.beginPath(); ctx.arc(u.x, u.y, u.r, 0, Math.PI * 2); ctx.fill(); }
+  if (o.capB) { ctx.beginPath(); ctx.arc(v.x, v.y, v.r, 0, Math.PI * 2); ctx.fill(); }
+  if (o.shade) {                                         // 画面の右側（光の反対）を暗く
+    var sg = nx >= 0 ? 1 : -1;
+    ctx.fillStyle = o.shade;
+    ctx.beginPath(); ctx.moveTo(u.x + nx * u.r * sg, u.y + ny * u.r * sg); ctx.lineTo(v.x + nx * v.r * sg, v.y + ny * v.r * sg);
+    ctx.lineTo(v.x + nx * v.r * sg * 0.25, v.y + ny * v.r * sg * 0.25); ctx.lineTo(u.x + nx * u.r * sg * 0.35, u.y + ny * u.r * sg * 0.35); ctx.closePath(); ctx.fill();
   }
+}
+function fvDrawShadow(cam, st){
+  var sh = fvP(cam, st.shadowX, st.groundY + 0.02, st.zs); if (!sh) return;
+  var k = clamp(1 - st.airH / 4, 0.35, 1);               // 空中では小さく薄く（高さの手がかり）
+  // 照明で横へ長く伸びる影（W杯の映像）
+  var g = ctx.createLinearGradient(sh.x, 0, sh.x - 1.9 * sh.s, 0);
+  g.addColorStop(0, 'rgba(48,62,86,' + (0.42 * k).toFixed(3) + ')'); g.addColorStop(1, 'rgba(48,62,86,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(sh.x - 0.75 * sh.s, sh.y + 0.03 * sh.s, 1.15 * sh.s * k, 0.13 * sh.s * k, -0.05, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(60,82,115,' + (0.28 * k).toFixed(3) + ')';
+  ctx.beginPath(); ctx.ellipse(sh.x, sh.y, 0.46 * sh.s * k, 0.13 * sh.s * k, 0, 0, Math.PI * 2); ctx.fill();
+}
+function fvDrawSki(cam, s, inAir){
+  var C = FV_WEAR, p = fvP(cam, s.tail.xg, s.tail.y, s.tail.z), q = fvP(cam, s.tip.xg, s.tip.y, s.tip.z); if (!p || !q) return;
+  // 反り上がった板先。空中は体ごと回っていて「上」が決まらないので付けない
+  var up = inAir ? null : fvP(cam, s.tip.xg + (s.tip.xg - s.tail.xg) * 0.05, s.tip.y + (s.tip.y - s.tail.y) * 0.05 + 0.06, s.tip.z + (s.tip.z - s.tail.z) * 0.05);
+  [[C.skiEdge, 0.115], [C.ski, 0.066]].forEach(function(l){
+    ctx.strokeStyle = l[0]; ctx.lineWidth = Math.max(1.2, l[1] * (p.s + q.s) / 2);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+    if (up) ctx.quadraticCurveTo(q.x + (q.x - p.x) * 0.03, q.y + (q.y - p.y) * 0.03, up.x, up.y);
+    ctx.stroke();
+  });
+  fvDot(cam, s.tip, 0.03, C.skiMark);
+}
+function fvDrawLeg(cam, hp, kn, ft, edge){
+  var C = FV_WEAR, W0 = 0.25, W1 = 0.235, W2 = 0.215, hem = fvMix(kn, ft, 0.80), top = fvMix(kn, ft, 0.62);   // hem：すその位置。ここから下はブーツ
+  fvLimb(cam, top, ft, 0.15, 0.17, C.bootEdge, { capA: 1, capB: 1, grow: edge });
+  fvLimb(cam, top, ft, 0.15, 0.17, C.boot, { capA: 1, capB: 1 });
+  fvDot(cam, fvMix(kn, ft, 0.90), 0.035, C.bootHi);
+  // 白いパンツは雪に溶けるので縁を付ける
+  fvLimb(cam, hp, kn, W0, W1, C.pantsEdge, { capA: 1, capB: 1, grow: edge }); fvLimb(cam, kn, hem, W1, W2, C.pantsEdge, { capA: 1, grow: edge });
+  fvLimb(cam, hp, kn, W0, W1, C.pants, { shade: C.pantsShade, capA: 1, capB: 1 }); fvLimb(cam, kn, hem, W1, W2, C.pants, { shade: C.pantsShade, capA: 1 });
+  // 膝当て（ジャッジが見る膝の曲げ伸ばしを読みやすくする）
+  fvLimb(cam, hp, kn, W0, W1, C.knee, { t0: 0.72, shade: C.kneeDark, capB: 1 }); fvLimb(cam, kn, hem, W1, W2, C.knee, { t1: 0.42, shade: C.kneeDark, capA: 1 });
+  ctx.strokeStyle = C.fold; ctx.lineWidth = edge;        // だぶついたパンツのしわ
+  [0.55, 0.78].forEach(function(t, i){
+    var m = fvMix(kn, hem, t), q = fvP(cam, m.xg, m.y, m.z); if (!q) return;
+    var r = 0.085 * q.s;
+    ctx.beginPath(); ctx.moveTo(q.x - r, q.y - r * 0.2 * (i ? 1 : -1)); ctx.quadraticCurveTo(q.x, q.y + r * 0.35, q.x + r * 0.5, q.y); ctx.stroke();
+  });
+}
+function fvDrawTorso(cam, st, edge){
+  var C = FV_WEAR, P = function(v){ return fvP(cam, v.xg, v.y, v.z); };
+  var a = P(st.hpL), b = P(st.hpR), c = P(st.shR), d = P(st.shL); if (!a || !b || !c || !d) return;
+  var mix = function(u, v, t){ return { x: u.x + (v.x - u.x) * t, y: u.y + (v.y - u.y) * t }; };
+  // t0〜t1：腰 0 → 肩 1 の区間、pad：幅の割合、lw：縁の太さ
+  var band = function(t0, t1, pad, col, lw){
+    var l0 = mix(a, d, t0), r0 = mix(b, c, t0), l1 = mix(a, d, t1), r1 = mix(b, c, t1), e = (1 - pad) / 2;
+    var q = [mix(l0, r0, e), mix(r0, l0, e), mix(r1, l1, e), mix(l1, r1, e)];
+    ctx.beginPath(); ctx.moveTo(q[0].x, q[0].y); for (var i = 1; i < 4; i++) ctx.lineTo(q[i].x, q[i].y); ctx.closePath();
+    ctx.fillStyle = col; ctx.fill(); if (lw) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.stroke(); }
+  };
+  var base = 0.17 * a.s;
+  band(-0.10, 1, 1, C.jacketDark, base + edge * 2); band(-0.10, 1, 1, C.jacket, base);
+  var m0 = mix(a, b, 0.5), m1 = mix(d, c, 0.5), r0 = a.x > b.x ? a : b, r1 = c.x > d.x ? c : d, s0 = mix(m0, r0, 0.45), s1 = mix(m1, r1, 0.45);   // 影側（画面の右）
+  ctx.fillStyle = C.jacketDark; ctx.globalAlpha = 0.55;
+  ctx.beginPath(); ctx.moveTo(s0.x, s0.y); ctx.lineTo(r0.x, r0.y); ctx.lineTo(r1.x, r1.y); ctx.lineTo(s1.x, s1.y); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+  band(0.26, 0.97, 0.86, C.bib, base * 0.45); band(0.60, 0.80, 0.55, C.bibHi, 0);   // ビブ（番号・ロゴなし）
+}
+function fvDrawHead(cam, st, back, edge){
+  var C = FV_WEAR, h = fvP(cam, st.head.xg, st.head.y, st.head.z), n = fvMix(st.shL, st.shR, 0.5), nk = fvP(cam, n.xg, n.y, n.z); if (!h || !nk) return;
+  var r = Math.max(2.4, 0.165 * h.s), far = Math.sqrt((h.x - nk.x) * (h.x - nk.x) + (h.y - nk.y) * (h.y - nk.y));   // far：画面の中の頭と首の離れ（頭のてっぺんがこちらを向くと 0 に近い）
+  var box = function(x, y, w, hh, rr){ ctx.beginPath(); ctx.moveTo(x + rr, y); ctx.arcTo(x + w, y, x + w, y + hh, rr); ctx.arcTo(x + w, y + hh, x, y + hh, rr); ctx.arcTo(x, y + hh, x, y, rr); ctx.arcTo(x, y, x + w, y, rr); ctx.closePath(); };
+  ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(Math.atan2(h.x - nk.x, nk.y - h.y));   // 首から頭の向きに合わせる（逆さの技でもゴーグルの向きが合う）
+  ctx.fillStyle = C.jacketDark; ctx.beginPath(); ctx.ellipse(0, Math.min(r * 0.95, far), r * 0.75, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();   // えり
+  ctx.fillStyle = C.outline; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.98 + edge, r * 1.08 + edge, 0, 0, Math.PI * 2); ctx.fill();
+  var g = ctx.createRadialGradient(-r * 0.4, -r * 0.55, r * 0.05, 0, 0, r * 1.15); g.addColorStop(0, C.helmetHi); g.addColorStop(0.55, C.helmet); g.addColorStop(1, C.helmet);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.98, r * 1.08, 0, 0, Math.PI * 2); ctx.fill();
+  if (back) { ctx.globalAlpha = clamp(far / (0.8 * r), 0, 1); ctx.fillStyle = C.frame; ctx.fillRect(-r * 0.95, -r * 0.05, r * 1.9, r * 0.22); ctx.globalAlpha = 1; }   // 後ろはゴーグルのベルト（てっぺんが見えるときは消す。向きが急に変わって跳ねるため）
+  else {
+    ctx.fillStyle = C.buff; box(-r * 0.55, r * 0.5, r * 1.1, r * 0.5, r * 0.2); ctx.fill();
+    ctx.fillStyle = C.frame; box(-r * 0.86, -r * 0.22, r * 1.72, r * 0.80, r * 0.3); ctx.fill();
+    ctx.fillStyle = C.lens; box(-r * 0.72, -r * 0.10, r * 1.44, r * 0.56, r * 0.22); ctx.fill();
+    ctx.globalAlpha = 0.75; ctx.fillStyle = C.lensHi; box(-r * 0.6, -r * 0.04, r * 0.5, r * 0.16, r * 0.08); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+function fvDrawSkier(cam, st){
+  var C = FV_WEAR, hp = fvP(cam, st.hip.xg, st.hip.y, st.hip.z), edge = Math.max(0.8, 0.012 * (hp ? hp.s : 60));
+  fvDrawShadow(cam, st);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   var back = st.facing < 0;   // 回る技で背中がカメラ側：腕は体の向こう側になるので先に描き、ゴーグルは描かない
   var drawArms = function(){
     [[st.shL, st.elbows[0], st.hands[0]], [st.shR, st.elbows[1], st.hands[1]]].forEach(function(l){
-      fvLine(cam, l[0], l[1], 0.10, JACKET); fvLine(cam, l[1], l[2], 0.085, JACKET); fvDot(cam, l[2], 0.06, '#111820');
+      fvLimb(cam, l[0], l[1], 0.175, 0.15, C.jacketDark, { capA: 1, capB: 1, grow: edge }); fvLimb(cam, l[1], l[2], 0.15, 0.125, C.jacketDark, { capA: 1, capB: 1, grow: edge });
+      fvLimb(cam, l[0], l[1], 0.175, 0.15, C.jacket, { shade: C.jacketDark, capA: 1, capB: 1 }); fvLimb(cam, l[1], l[2], 0.15, 0.125, C.jacket, { shade: C.jacketDark, capA: 1, capB: 1 });
+      fvDot(cam, l[2], 0.085, C.gloveEdge); fvDot(cam, l[2], 0.073, C.glove);
     });
   };
-  st.poles.forEach(function(pp){ fvLine(cam, pp[0], pp[1], 0.025, '#6d7784'); });
+  st.poles.forEach(function(pp){ fvLine(cam, pp[0], pp[1], 0.032, C.poleEdge); fvLine(cam, pp[0], pp[1], 0.018, C.pole); fvDot(cam, fvMix(pp[0], pp[1], 0.93), 0.035, C.poleEdge); });
   if (back) drawArms();
-  st.skis.forEach(function(s){ fvLine(cam, s.tail, s.tip, 0.10, SKI); fvDot(cam, s.tip, 0.055, '#e9f1fb'); });
-  // 脚：すね → もも。膝に色（モーグルのウェアと同じ。ジャッジが見る膝の曲げ伸ばしを読みやすくする）
-  [[st.hpL, st.knL, st.fL], [st.hpR, st.knR, st.fR]].forEach(function(l){
-    fvLine(cam, l[2], l[1], 0.21, PANTS_EDGE);
-    fvLine(cam, l[1], l[0], 0.24, PANTS_EDGE);
-    fvLine(cam, l[2], l[1], 0.17, PANTS);
-    fvLine(cam, l[1], l[0], 0.20, PANTS);
-    // 膝当て：膝からすねの上半分を赤く（見本の動画のウェア）
-    var kp = { xg: l[1].xg + (l[2].xg - l[1].xg) * 0.45, y: l[1].y + (l[2].y - l[1].y) * 0.45, z: l[1].z + (l[2].z - l[1].z) * 0.45 };
-    fvLine(cam, l[1], kp, 0.17, KNEE); fvDot(cam, l[1], 0.095, KNEE);
-    fvDot(cam, l[2], 0.075, '#111820');
-  });
-  // 上体：腰と肩の 4 点
-  var a = fvP(cam, st.hpL.xg, st.hpL.y, st.hpL.z), b = fvP(cam, st.hpR.xg, st.hpR.y, st.hpR.z),
-      c = fvP(cam, st.shR.xg, st.shR.y, st.shR.z), d = fvP(cam, st.shL.xg, st.shL.y, st.shL.z);
-  if (a && b && c && d) {
-    ctx.fillStyle = JACKET; ctx.strokeStyle = JACKET; ctx.lineWidth = Math.max(1, 0.10 * a.s);
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // 肩の白い線（上体が左右に傾かないかを見る目安）
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, 0.04 * c.s);
-    ctx.beginPath(); ctx.moveTo(d.x, d.y + 0.06 * d.s); ctx.lineTo(c.x, c.y + 0.06 * c.s); ctx.stroke();
-  }
+  st.skis.forEach(function(s){ fvDrawSki(cam, s, st.airH > 0.05); });
+  // 脚は奥から
+  var depth = function(v){ var q = fvP(cam, v.xg, v.y, v.z); return q ? q.d : 0; };
+  [[st.hpL, st.knL, st.fL], [st.hpR, st.knR, st.fR]].sort(function(m, n){ return depth(n[1]) - depth(m[1]); })
+    .forEach(function(l){ fvDrawLeg(cam, l[0], l[1], l[2], edge); });
+  fvDrawTorso(cam, st, edge);
   if (!back) drawArms();
-  var h = fvP(cam, st.head.xg, st.head.y, st.head.z);
-  if (h) {
-    var r = Math.max(2, 0.13 * h.s);
-    ctx.fillStyle = '#f4f6f8'; ctx.beginPath(); ctx.arc(h.x, h.y, r, 0, Math.PI * 2); ctx.fill();
-    if (!back) { ctx.fillStyle = '#233447'; ctx.fillRect(h.x - r * 0.85, h.y - r * 0.05, r * 1.7, r * 0.5); }
+  fvDrawHead(cam, st, back, edge);
+}
+/* ★v8.20 選手の後ろに残る薄い雪煙（W杯の映像）。滑ってきた道の決まった場所に置き、離れるほど広がって消える。
+   空中には出さず、踏み切ったあとは台の手前に残った分が消えていく */
+var FV_CLOUD_STEP = 0.28, FV_CLOUD_LEN = 4.5;
+function fvDrawCloud(cam, st){
+  var fade = 1 - clamp(G.fallAnim * 2, 0, 1); if (fade <= 0) return;   // 転んで止まっている間は消す
+  var col = isNightVenue() ? '226,232,238,' : '255,255,255,';
+  for (var i = Math.floor((st.zs - 0.5) / FV_CLOUD_STEP), n = 0; n < Math.ceil(FV_CLOUD_LEN / FV_CLOUD_STEP); n++, i--) {
+    var z = i * FV_CLOUD_STEP; if (z < 0) break;          // スタートより後ろは滑っていない
+    var age = st.zs - 0.5 - z, k = age / FV_CLOUD_LEN; if (k >= 1) break;
+    var inJump = G.airs.some(function(a){ return a && z * FV.ppm > a.dLip && z * FV.ppm < a.dLand; });
+    var fx = inJump ? null : fvFootX(z); if (fx === null) continue;
+    var h = hash01(i * 13 + 5), q = fvP(cam, fx + (h - 0.5) * 0.7, fvBase(z) + 0.15 + 0.55 * k + h * 0.25, z); if (!q) continue;
+    var r = (0.28 + 0.72 * k) * q.s, al = 0.34 * fade * (1 - k) * Math.min(1, age / 0.3);
+    var g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r);
+    g.addColorStop(0, 'rgba(' + col + al.toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + col + '0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
   }
 }
 /* 案A だけ：頭の高さの目安線。吸収がコブに合っていれば頭がこの線に沿って動き、ずれると上下する */
@@ -6356,7 +6518,7 @@ function renderFront(){
     else if (it.t === 8) fvDrawStartWall(cam, it.o.z);
     else if (it.t === 3) fvDrawKicker(cam, it.o);
     else if (it.t === 4) fvDrawFinish(cam, st);
-    else { fvDrawSpray(cam, st); fvDrawSkier(cam, st); /* ★v8.6 頭の高さの点線は出さない（城さん 2026-09-28） */ }
+    else { fvDrawCloud(cam, st); fvDrawSpray(cam, st); fvDrawSkier(cam, st); /* ★v8.6 頭の高さの点線は出さない（城さん 2026-09-28） */ }
   }
   // ★v8.6 選手を囲む赤い輪は出さない（城さん 2026-09-28）
 }
@@ -6598,5 +6760,6 @@ else           startTutorial();
 G.lastMs = performance.now();
 requestAnimationFrame(frame);
 </script>
+<div id="rotateOv"><div><div id="rotateIcon">📱</div>スマホを<b>たて</b>にしてね<br><span>横向きでは遊べません</span></div></div>
 </body>
 </html>
