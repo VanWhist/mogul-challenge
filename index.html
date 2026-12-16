@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.20 -->
+<!-- MOGUL CHALLENGE v8.22 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -901,7 +901,7 @@ var CONFIG = {
   perfectWindow: 0.14,
   goodWindow:    0.26,
   okWindow:      0.36,
-  targetSegment: 0.40,      // 担当区間。okWindow < targetSegment <= (1-jitterAmp)/2。v3.1 で 0.45→0.40
+  targetSegment: 0.40,      // 担当区間。okWindow < targetSegment。隣と重なる所は segHalf が分ける（★v8.22）。v3.1 で 0.45→0.40
 
   // ---- 空振り ----
   whiffSpeedLoss: 0.03,
@@ -1013,7 +1013,10 @@ var CONFIG = {
      そのため上級でも 90 点が出てしまっていた。窓とペースタイムも難易度で変える。
 
      ★不変条件（§22.1）は難易度ごとに満たすこと:
-        okWindow < targetSegment <= (1 − jitterAmp) / 2                     */
+        okWindow < targetSegment、goodWindow <= (1 − jitterAmp − うねり) / 2
+     ★v8.22 超級（W杯）の ok と target を上級と同じ幅にした（0.165→0.230 / 0.210→0.290）。
+        少し早い・遅いだけのタップが MISS になっていた。perfect と good は変えていない。
+        詰まった所では担当区間が隣のコブと重なるので、重なる所だけ真ん中で分ける（segHalf）  */
   diffTuning: {
     beginner:     { perfect: 0.200, good: 0.340, ok: 0.440, target: 0.450, pace: 6.6,
                     speed: 0.95, min: 0.65, max: 1.40 },
@@ -1021,7 +1024,7 @@ var CONFIG = {
                     speed: 1.00, min: 0.65, max: 1.50 },
     advanced:     { perfect: 0.055, good: 0.120, ok: 0.230, target: 0.290, pace: 8.5,
                     speed: 1.15, min: 0.80, max: 1.70 },
-    veryHard:     { perfect: 0.035, good: 0.078, ok: 0.165, target: 0.210, pace: 9.2,
+    veryHard:     { perfect: 0.035, good: 0.078, ok: 0.230, target: 0.290, pace: 9.2,
                     speed: 1.30, min: 0.95, max: 1.90 }
   },
 
@@ -1399,11 +1402,12 @@ var invariantIssues = [];
       invariantIssues.push(key + ': okWindow(' + t.ok + ') < targetSegment(' + t.target +
         ') が不成立 → 通常MISSの帯が消えます');
     }
-    if (!(t.target <= rhs + 1e-9)) {
-      invariantIssues.push(key + ': targetSegment(' + t.target + ') <= (1-' + eff + '-' + wav +
-        ')/2(' + rhs.toFixed(3) + ') が不成立 → 隣のコブと担当区間が重なります');
+    // ★v8.22 担当区間の重なりは segHalf が真ん中で分ける。分けたあとに GOOD の窓が欠けないことを見る
+    if (!(t.good <= rhs + 1e-9)) {
+      invariantIssues.push(key + ': goodWindow(' + t.good + ') <= (1-' + eff + '-' + wav +
+        ')/2(' + rhs.toFixed(3) + ') が不成立 → 詰まった所で GOOD の窓が欠けます');
     } else {
-      okLines.push(key + ' ' + t.target + '<=' + rhs.toFixed(3));
+      okLines.push(key + ' ' + t.good + '<=' + rhs.toFixed(3));
     }
     if (!(t.perfect <= t.good && t.good <= t.ok)) {
       invariantIssues.push(key + ': perfectWindow <= goodWindow <= okWindow の順序が崩れています');
@@ -1449,7 +1453,7 @@ var invariantIssues = [];
     console.warn('[CONFIG WARNING] ' + invariantIssues[i]);
   }
   if (!invariantIssues.length) {
-    console.log('[CONFIG] 不変条件 OK : targetSegment<=(1-jitter)/2 → ' +
+    console.log('[CONFIG] 不変条件 OK : goodWindow<=(1-jitter-うねり)/2 → ' +
       okLines.join(' / ') + ' / ゲート ' + gateM.toFixed(1) + 'm vs CF ' + cfM.toFixed(1) + 'm');
   }
 })();
@@ -2195,30 +2199,59 @@ function currentAirZone(d){
    判定（§8）
    ========================================================================= */
 
+/* ★v8.21 直近のコマの「時刻と位置」。押した時刻が直前のコマより前のとき、押した瞬間の位置を引くために使う */
+var POS_LOG = { g: null, t: [], d: [] };
+var POS_LOG_MAX = 8;                  // 残すコマ数（120Hz の画面でも約 60ms ぶん）
+var POS_LOG_BACK_MS = 100;            // さかのぼる上限(ms)。時刻のおかしい入力で大きく戻らないように
+function posLogPush(){                // update でコースを進める直前に呼ぶ
+  if (POS_LOG.g !== G) { POS_LOG.g = G; POS_LOG.t = []; POS_LOG.d = []; }
+  POS_LOG.t.push(G.lastMs); POS_LOG.d.push(G.playerD);
+  if (POS_LOG.t.length > POS_LOG_MAX) { POS_LOG.t.shift(); POS_LOG.d.shift(); }
+}
+// 直前のコマより前の時刻 tMs の位置。コマとコマの間は直線でつなぐ。記録より古ければいちばん古い位置
+function distanceBefore(tMs){
+  var t1 = G.lastMs, d1 = G.playerD;
+  if (POS_LOG.g !== G) return d1;
+  tMs = Math.max(tMs, G.lastMs - POS_LOG_BACK_MS);
+  for (var i = POS_LOG.t.length - 1; i >= 0; i--) {
+    var t0 = POS_LOG.t[i], d0 = POS_LOG.d[i];
+    if (tMs >= t0) return t1 > t0 ? d0 + (d1 - d0) * (tMs - t0) / (t1 - t0) : d1;
+    t1 = t0; d1 = d0;
+  }
+  return d1;
+}
+
 // 入力時刻 tMs におけるコース進行距離（§22.5：描画フレームに丸めない）
 function distanceAt(tMs){
+  // ★v8.21 タップが届く前に次のコマが進むと、押した時刻は lastMs より前になる。0 に丸めると最大 1 コマぶん遅く判定されていた
+  if (tMs < G.lastMs) return distanceBefore(tMs);
   var dt = (tMs - G.lastMs) / 1000;
   dt = clamp(dt, 0, CONFIG.maxInputExtrapolation);
   return G.playerD + CONFIG.baseScroll * G.speed * G.scrollFactor * dt;
 }
 
+/* ★v8.22 i 番目のコブの担当区間の片側の幅(px)。step = -1 は手前側（早い）、+1 は奥側（遅い）。
+   隣のコブと重なる所だけ、2 つのコブの真ん中で分ける。重ならない難易度では今までと同じ幅 */
+function segHalf(i, step){
+  var seg = CONFIG.targetSegment * gapPx, n = G.moguls[i + step];
+  return n ? Math.min(seg, Math.abs(n.d - G.moguls[i].d) / 2) : seg;
+}
+
 // §8.5 担当区間を過ぎた未判定のコブ → Major MISS
 function resolvePassed(dAt){
-  var seg = CONFIG.targetSegment * gapPx;
   for (var i = 0; i < G.moguls.length; i++) {
     var m = G.moguls[i];
-    if (m.d - dAt >= -seg) break;      // 配列は d 昇順。以降はまだ担当区間内
+    if (m.d - dAt >= -segHalf(i, 1)) break;      // 配列は d 昇順。以降はまだ担当区間内
     if (!m.judged) applyResult('majorMiss', m);
   }
 }
 
 // §8.3 Active Target = 未判定のうち最も手前のコブで、担当区間内のもの
 function activeTarget(dAt){
-  var seg = CONFIG.targetSegment * gapPx;
   for (var i = 0; i < G.moguls.length; i++) {
     var m = G.moguls[i];
     if (m.judged) continue;
-    return (Math.abs(m.d - dAt) <= seg) ? m : null;   // 前倒し判定はしない
+    return (Math.abs(m.d - dAt) <= segHalf(i, m.d > dAt ? -1 : 1)) ? m : null;   // 前倒し判定はしない
   }
   return null;
 }
@@ -4206,6 +4239,7 @@ function update(now){
   if (G.phase === 'ready' || G.phase === 'countdown') G.scrollFactor = 0;   // スタート前は動かない
   tutPreMove();                                   // チュートリアル（§19.7）。止める／ゆっくりにする
 
+  posLogPush();                                   // ★v8.21 進める前の時刻と位置を残す
   G.playerD += CONFIG.baseScroll * G.speed * G.scrollFactor * dt;   // speed はスクロール速度倍率のみ（§12.2）
   G.lastMs = now;
 
@@ -4777,13 +4811,16 @@ function drawBumpShape(x, y, sc, size, fade){
 }
 
 function drawMogul(m, cx, judgeY){
-  var y = judgeY - (m.d - G.playerD);
-  if (y < -60 || y > view.H + 60) return;
-  var sc = persp(y);
+  /* ★v8.21 見えている盛り上がりの中心（cy）を判定の位置（m.d）に置く。
+     v8.20 までは接地点を m.d に置いていたので、中心が約 9px 上に見え、
+     見た目どおりに押すと遅れ扱いになっていた（W杯の PERFECT は ±4px）。判定の式と窓は変えていない */
+  var cy = judgeY - (m.d - G.playerD);
+  if (cy < -60 || cy > view.H + 60) return;
+  var sc = persp(cy);
+  var y  = cy + CONFIG.mogulRadiusY * sc * CONFIG.mogulLift;   // 接地点（盛り上がりの中心より下）
   var x  = cx + m.side * CONFIG.mogulOffsetX * sc;
   var RX = CONFIG.mogulRadiusX * sc;
   var RY = CONFIG.mogulRadiusY * sc + CONFIG.mogulRadiusY * sc * CONFIG.mogulLift * 0.78;
-  var cy = y - CONFIG.mogulRadiusY * sc * CONFIG.mogulLift;
 
   // 判定しない並びのコブ。実際のモーグルコースはコース幅いっぱいがコブなので、
   // これが無いと「白い帯にコブが点々と置かれている」ようにしか見えない。
@@ -5320,12 +5357,10 @@ function updateHud(){
   var w = function(r){ return '±' + (r * gapSec).toFixed(3) + 's'; };
 
   // Active Target の状況
-  var seg = CONFIG.targetSegment * gapPx;
-  var target = null, nextUn = null;
+  var target = activeTarget(G.playerD), nextUn = null;
   for (var i = 0; i < G.moguls.length; i++) {
     if (!G.moguls[i].judged) { nextUn = G.moguls[i]; break; }
   }
-  if (nextUn && Math.abs(nextUn.d - G.playerD) <= seg) target = nextUn;
   var tgtTxt = target
     ? (target.side === SIDE_LEFT ? 'L' : 'R') + ' ' +
       ((target.d - G.playerD) / gapPx >= 0 ? '+' : '') + ((target.d - G.playerD) / gapPx).toFixed(3)
