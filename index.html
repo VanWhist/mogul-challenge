@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.22 -->
+<!-- MOGUL CHALLENGE v8.23 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -6098,109 +6098,243 @@ function fvMakeCam(mode, st){
   cam.cy = H * 0.52;
   return cam;
 }
-/* ---- 雪面（高さの網を奥から手前へ塗る。陰影でコブの列を見せる） ---- */
+/* ---- 雪面 ---- */
 /* ★v8.10 ナイターの会場か（W杯のツアーのときだけ。リプレイ中も同じ） */
 function isNightVenue(){ return !!(CONFIG.nightWC && TOUR.applied && TOUR.key === 'wc' && !SAMPLE.on && !(G && (G.tut || G.fromTutorial))); }   // ★v8.17 チュートリアル・見本は昼
-/* ナイターの雪面：影は青みのある暗い灰色、照明の当たる面は少し暖かい白（動画の雪の色） */
-var FV_SHADES_NIGHT = (function(){
-  var a = [];
-  for (var i = 0; i <= 47; i++) {
-    var t = Math.pow(i / 47, 0.85);
-    a.push('rgb(' + Math.round(48 + 204 * t) + ',' + Math.round(52 + 196 * t) + ',' + Math.round(64 + 176 * t) + ')');
+/* ★v8.23 雪面（城さんが選んだ案B、2026-12-16）。W杯の映像の見え方に寄せる：濃いめの影・削れた道・雪の粒・2 本の板の跡。
+   コブの位置と高さは fvGround と同じで、塗り方だけを変える（判定・採点・選手の動きには触れない）。
+   ・色は、リプレイを始めるときに 0.25 m × 0.175 m の網で一度だけ計算しておく（fvPrepareGrid）
+   ・毎コマは、手前から奥へ 1 行ずつ、まだ塗っていない所だけを小さな画像に塗って重ねる（fvSnowLayer）。隠れる所は塗らない */
+var FV_SNOW = {
+  flat: 0.74, relief: 0.88, hollow: 0.8, mottle: 0.13, grain: 0.13, rut: 0.13, light: [0.8, 0.55, -0.25],
+  bits: 12, track: 0.5, trackLen: 18,
+  // 色：[明るさ 0〜1, [R, G, B]]
+  day:   [[0, [72, 104, 148]], [0.35, [138, 168, 204]], [0.74, [230, 238, 247]], [1, [255, 255, 255]]],
+  night: [[0, [58, 68, 76]], [0.35, [120, 133, 138]], [0.74, [212, 221, 220]], [1, [250, 254, 251]]],
+  kickDay:   { top: '#f6fafd', side: '#a9bfda', face: ['#d3e0ee', '#a3bad6', '#86a1c3'], shadow: 'rgba(64,94,138,.34)', line: 'rgba(64,94,138,.2)', hi: '#ffffff' },
+  kickNight: { top: '#eaf0ee', side: '#8b989d', face: ['#cbd5d5', '#98a5a9', '#75838a'], shadow: 'rgba(44,54,62,.40)', line: 'rgba(50,62,70,.22)', hi: '#f8fcfa' }
+};
+var FV_LV = 256;                                  // 色の段階
+function fvSnowPalette(stops){
+  var px = new Uint32Array(FV_LV), b = new Uint8ClampedArray(px.buffer), flat = '';
+  for (var i = 0; i < FV_LV; i++) {
+    var t = i / (FV_LV - 1), k = 0; while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
+    var p = stops[k], q = stops[k + 1], f = clamp((t - p[0]) / (q[0] - p[0]), 0, 1);
+    for (var c = 0; c < 3; c++) b[i * 4 + c] = p[1][c] + (q[1][c] - p[1][c]) * f;
+    b[i * 4 + 3] = 255;
   }
-  return a;
-})();
-var FV_PAL = null;   // いま使っている雪面の色（renderFront の最初に決める）
-var FV_SHADES = (function(){
-  var a = [];
-  for (var i = 0; i <= 47; i++) {
-    var t = i / 47;
-    a.push('rgb(' + Math.round(128 + 127 * t) + ',' + Math.round(152 + 103 * t) + ',' + Math.round(186 + 69 * t) + ')');
-  }
-  return a;
-})();
-var FV_L = (function(){ var x = 0.5, y = 0.8, z = 0.45, l = Math.sqrt(x * x + y * y + z * z); return [x / l, y / l, z / l]; })();
-function fvShade(dhx, dhz){
-  var nx = -dhx, ny = 1, nz = -dhz, l = Math.sqrt(nx * nx + ny * ny + nz * nz);
-  var s = 0.30 + 0.70 * Math.max(0, (nx * FV_L[0] + ny * FV_L[1] + nz * FV_L[2]) / l);
-  return Math.max(0, Math.min(47, Math.round(s * 47)));
+  i = Math.round(FV_SNOW.flat * (FV_LV - 1)) * 4;
+  flat = 'rgb(' + b[i] + ',' + b[i + 1] + ',' + b[i + 2] + ')';
+  return { px: px, flat: flat };                  // flat：平らな雪の色（網の外側もこの色）
 }
-/* 雪面の高さは、リプレイを始めるときに 0.4 m × 0.35 m の網で一度だけ計算しておく（毎コマは計算しない）。
-   遠いところは網を 2・4・8…と間引いて塗る */
-var FV_XMAX = 8.0, FV_GDX = 0.4, FV_GDZ = 0.35;
+var FV_SNOW_DAY = fvSnowPalette(FV_SNOW.day), FV_SNOW_NIGHT = fvSnowPalette(FV_SNOW.night);
+var FV_XMAX = 8.0, FV_GDX = 0.25, FV_GDZ = 0.175, FV_LODS = 6;   // 遠い所は 2・4・8…行ずつまとめた網を使う
 var FV_GRID = null;
+function fvNoise(x, z){                           // なめらかなむら（0〜1）
+  var ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+  fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+  var h = function(a, b){ return hash01(a * 57 + b * 131 + 911); };
+  return (h(ix, iz) * (1 - fx) + h(ix + 1, iz) * fx) * (1 - fz) + (h(ix, iz + 1) * (1 - fx) + h(ix + 1, iz + 1) * fx) * fz;
+}
+var FV_MOTTLE = null;                             // むら（コースや滑りで変わらないので、一度だけ計算して使い回す）
+function fvMottle(nx, nz, z0){
+  if (FV_MOTTLE && FV_MOTTLE.length >= nx * nz) return FV_MOTTLE;
+  var m = new Float32Array(nx * nz);
+  for (var i = 0; i < nz; i++) for (var j = 0; j < nx; j++) {
+    var x = -FV_XMAX + j * FV_GDX, z = z0 + i * FV_GDZ;
+    m[i * nx + j] = FV_SNOW.mottle * (fvNoise(x * 0.9, z * 0.45) - 0.5) + FV_SNOW.grain * (fvNoise(x * 1.7 + 9, z * 2.3) - 0.5);
+  }
+  return FV_MOTTLE = m;
+}
 function fvPrepareGrid(){
-  var nx = Math.round(2 * FV_XMAX / FV_GDX) + 1, z0 = -32, z1 = G.finishD / FV.ppm + 24;
-  var nz = Math.ceil((z1 - z0) / FV_GDZ) + 1, h = new Float32Array(nx * nz);
-  for (var i = 0; i < nz; i++) { var z = z0 + i * FV_GDZ; for (var j = 0; j < nx; j++) h[i * nx + j] = fvGround(-FV_XMAX + j * FV_GDX, z); }
-  FV_GRID = { nx: nx, nz: nz, z0: z0, h: h };
+  var S = FV_SNOW, z0 = -32, nx = Math.round(2 * FV_XMAX / FV_GDX) + 1, nz = Math.ceil((G.finishD / FV.ppm + 24 - z0) / FV_GDZ) + 1;
+  var b = new Float32Array(nx * nz), av = new Float32Array(nx * nz), c = new Float32Array(nx * nz), base = new Float32Array(nz), i, j, k;
+  for (i = 0; i < nz; i++) base[i] = fvBase(z0 + i * FV_GDZ);
+  // コブの高さ（斜面を除く。式は fvGround と同じ）。エア台は fvDrawKicker が描くので入れない
+  for (k = 0; k < FV.bumps.length; k++) {
+    var q = FV.bumps[k], ia = Math.max(0, Math.ceil((q.z - 3.5 - z0) / FV_GDZ)), ib = Math.min(nz - 1, Math.floor((q.z + 3.5 - z0) / FV_GDZ));
+    for (i = ia; i <= ib; i++) {
+      var dz = (z0 + i * FV_GDZ - q.z) / (z0 + i * FV_GDZ < q.z ? FV_SU : FV_SD), ez = q.h * Math.exp(-dz * dz); if (ez < 0.001) continue;
+      for (j = 0; j < nx; j++) { var dx = (-FV_XMAX + j * FV_GDX - q.x) / FV.bumpSx; if (dx * dx < 7) b[i * nx + j] += ez * Math.exp(-dx * dx); }
+    }
+  }
+  // まわり（横 ±1 m・縦 ±1.2 m）の平均の高さ。平均より低い所＝くぼみ
+  var R = 4, T = 7, t = new Float32Array(nx * nz);
+  for (i = 0; i < nz; i++) for (j = 0; j < nx; j++) {
+    var s = 0, n = 0; for (k = Math.max(0, j - R); k <= Math.min(nx - 1, j + R); k++) { s += b[i * nx + k]; n++; }
+    t[i * nx + j] = s / n;
+  }
+  for (j = 0; j < nx; j++) for (s = 0, i = -T; i < nz; i++) {
+    if (i + T < nz) s += t[(i + T) * nx + j];
+    if (i - T - 1 >= 0) s -= t[(i - T - 1) * nx + j];
+    if (i >= 0) av[i * nx + j] = s / (2 * T + 1);
+  }
+  // 明るさ
+  var mot = fvMottle(nx, nz, z0);
+  var L = S.light, ll = Math.sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
+  for (i = 0; i < nz; i++) {
+    var z = z0 + i * FV_GDZ, i0 = Math.max(0, i - 1), i1 = Math.min(nz - 1, i + 1), foot = fvFootX(z);
+    for (j = 0; j < nx; j++) {
+      var o = i * nx + j, j0 = Math.max(0, j - 1), j1 = Math.min(nx - 1, j + 1), x = -FV_XMAX + j * FV_GDX;
+      var gx = (b[i * nx + j1] - b[i * nx + j0]) / ((j1 - j0) * FV_GDX), gz = (b[i1 * nx + j] - b[i0 * nx + j]) / ((i1 - i0) * FV_GDZ);
+      var lam = (-gx * L[0] + L[1] - gz * L[2]) / ll / Math.sqrt(1 + gx * gx + gz * gz);
+      var v = S.flat + S.relief * (lam - L[1] / ll) - S.hollow * clamp(av[o] - b[o], -0.12, 0.4);
+      var edge = clamp((FV_XMAX - Math.abs(x)) / 2, 0, 1) * clamp((z - z0) / 8, 0, 1);      // 網の端は平らな色へ
+      v += edge * mot[o];
+      if (foot !== null && av[o] > 0.03) for (k = -1; k <= 1; k++) {                           // 滑って削れた道（選手のレーンと左右）
+        var e = (x - foot - k * 4 * FV_COL) / 0.5; v -= S.rut * Math.exp(-e * e) * Math.min(1, av[o] * 6);
+      }
+      c[o] = clamp(v, 0, 1) * (FV_LV - 1);
+    }
+  }
+  // 雪の粒（決まった場所に置く）：{ x, 大きさ, 形 }
+  var bits = [];
+  for (i = 0; i < nz; i++) {
+    var a = []; bits.push(a);
+    for (k = 0; k < S.bits; k++) {
+      x = -4.6 + 9.2 * hash01(i * 97 + k * 13 + 1); o = i * nx + Math.round((x + FV_XMAX) / FV_GDX);
+      if (hash01(i * 61 + k * 29 + 7) < (av[o] > 0.03 ? 0.35 + (b[o] - av[o]) * 2.5 : 0.22)) a.push({ x: x, r: hash01(i * 41 + k * 17), f: hash01(i * 23 + k * 53) });
+    }
+  }
+  // 遠い所で使う、行をまとめた明るさ
+  var lod = [c];
+  for (k = 1; k < FV_LODS; k++) {
+    var p = lod[k - 1], pn = p.length / nx, m = Math.ceil(pn / 2), d = new Float32Array(nx * m);
+    for (i = 0; i < m; i++) for (j = 0; j < nx; j++) d[i * nx + j] = (p[2 * i * nx + j] + p[Math.min(pn - 1, 2 * i + 1) * nx + j]) / 2;
+    lod.push(d);
+  }
+  FV_GRID = { nx: nx, nz: nz, z0: z0, b: b, base: base, lod: lod, bits: bits };
 }
-function fvRowData(cam, i, step, cache){
-  var key = i + '|' + step, r = cache[key];
-  if (r) return r;
-  var g = FV_GRID, z = g.z0 + i * FV_GDZ, n = Math.floor((g.nx - 1) / step), h = new Array(n + 1), p = new Array(n + 1);
-  for (var j = 0; j <= n; j++) { h[j] = g.h[i * g.nx + j * step]; p[j] = fvP(cam, -FV_XMAX + j * step * FV_GDX, h[j], z); }
-  r = { z: z, dx: step * FV_GDX, n: n, h: h, p: p };
-  cache[key] = r;
-  return r;
-}
-/* 手前から奥へ、網の行を 2 本ずつ組にして返す（遠いほど間引く） */
-function fvStrips(cam, zFar, zNear){
-  var g = FV_GRID, out = [], cache = {};
-  var i = Math.min(g.nz - 1, Math.floor((zNear - g.z0) / FV_GDZ)), iFar = Math.max(0, Math.floor((zFar - g.z0) / FV_GDZ));
-  var yAt = function(k){ var z = g.z0 + k * FV_GDZ, p = fvP(cam, 0, fvBase(z), z); return p ? p.y : null; };
-  while (i > iFar) {
-    // 画面の上で 1 本の帯が 5px 以上になるまで行を間引く（見た目が変わらない範囲で塗る数を減らす）
-    var y0 = yAt(i), step = 1;
+/* 描く行を手前から奥へ返す（遠いほど間引く）：{ i: 網の行, l: まとめ方, z, d: カメラからの距離 } */
+function fvSnowRows(cam, zFar, zNear, dOf){
+  var g = FV_GRID, out = [], i = Math.min(g.nz - 1, Math.floor((zNear - g.z0) / FV_GDZ)), iFar = Math.max(0, Math.floor((zFar - g.z0) / FV_GDZ));
+  var yAt = function(k){ var p = fvP(cam, 0, g.base[k], g.z0 + k * FV_GDZ); return p ? p.y : null; };
+  while (i >= iFar) {
+    var y0 = yAt(i), l = 0;
     if (y0 !== null && y0 < -60) break;                                   // ここから奥は画面の上の外
-    if (y0 !== null && y0 > view.H + 60) { i -= 1; continue; }            // 画面の下の外（まだ手前）
-    while (step < 32 && i - step * 2 > iFar) { var y1 = yAt(i - step * 2); if (y0 === null || y1 === null || Math.abs(y0 - y1) >= 5) break; step *= 2; }
-    var i2 = Math.max(iFar, i - step);
-    var dist = Math.max(1, cam.z - (g.z0 + i * FV_GDZ)), px = cam.F * FV_GDX / dist;   // 網 1 目の横幅（画面の px）
-    var cs = px > 5 ? 1 : px > 2.5 ? 2 : 4;
-    out.push({ near: fvRowData(cam, i, cs, cache), far: fvRowData(cam, i2, cs, cache) });
-    i = i2;
+    if (y0 === null || y0 > view.H + 60) { i--; continue; }               // 画面の下の外（まだ手前）
+    while (l < FV_LODS - 1 && i - (2 << l) > iFar) { var y1 = yAt(i - (2 << l)); if (y1 === null || Math.abs(y0 - y1) >= 2) break; l++; }
+    var z = g.z0 + i * FV_GDZ;
+    out.push({ i: i, l: l, z: z, d: dOf(0, g.base[i], z) });
+    i = i > iFar ? Math.max(iFar, ((i - 1) >> l) << l) : -1;              // 決まった行で区切る（動いてもちらつかない）
   }
   return out;
 }
-var FV_GROUPS = [];
-function fvDrawStrip(cam, s){
-  var A = s.near, B = s.far, n = Math.min(A.n, B.n), dz = A.z - B.z, dx = A.dx, j, lv, used = [];
-  for (j = 0; j < n; j++) {
-    var a = A.p[j], b = A.p[j + 1], c = B.p[j + 1], d = B.p[j];
-    if (!a || !b || !c || !d) continue;
-    if (Math.max(a.y, b.y, c.y, d.y) < -4 || Math.min(a.y, b.y, c.y, d.y) > view.H + 4) continue;
-    if (Math.max(a.x, b.x, c.x, d.x) < -4 || Math.min(a.x, b.x, c.x, d.x) > view.W + 4) continue;
-    var dhx = ((A.h[j + 1] - A.h[j]) + (B.h[j + 1] - B.h[j])) / (2 * dx);
-    var dhz = ((A.h[j] - B.h[j]) + (A.h[j + 1] - B.h[j + 1])) / (2 * dz);
-    lv = fvShade(dhx, dhz);
-    var g = FV_GROUPS[lv] || (FV_GROUPS[lv] = []);
-    if (!g.length) used.push(lv);
-    g.push(a, b, c, d);
-  }
-  for (var u = 0; u < used.length; u++) {
-    lv = used[u]; var q = FV_GROUPS[lv];
-    ctx.fillStyle = (FV_PAL || FV_SHADES)[lv];
-    ctx.beginPath();
-    for (j = 0; j < q.length; j += 4) {
-      ctx.moveTo(q[j].x, q[j].y); ctx.lineTo(q[j + 1].x, q[j + 1].y); ctx.lineTo(q[j + 2].x, q[j + 2].y); ctx.lineTo(q[j + 3].x, q[j + 3].y); ctx.closePath();
+/* 雪面を塗る小さな画像（画面の 1.5 倍までの細かさ） */
+var FV_BUF = { cv: null, cx: null, img: null, px: null, w: 0, h: 0, k: 1, top: null };
+function fvBufReady(){
+  var B = FV_BUF, k = Math.min(1.5, view.scale * view.dpr), w = Math.ceil(view.W * k), h = Math.ceil(view.H * k);
+  if (B.cv && B.w === w && B.h === h) return B;
+  if (!B.cv) { B.cv = document.createElement('canvas'); B.cx = B.cv.getContext('2d'); }
+  B.cv.width = w; B.cv.height = h; B.w = w; B.h = h; B.k = k;
+  B.img = B.cx.createImageData(w, h); B.px = new Uint32Array(B.img.data.buffer);
+  B.top = new Float32Array(w); B.y = new Float32Array(w); B.c = new Float32Array(w); B.py = new Float32Array(w); B.pc = new Float32Array(w);
+  return B;
+}
+/* 行 rows[a]（手前）〜 rows[b]（奥）の雪面を描く */
+function fvSnowLayer(cam, rows, a, b, pal, night){
+  if (b <= a) return;
+  var B = fvBufReady(), g = FV_GRID, w = B.w, h = B.h, k = B.k, px = B.px, P = pal.px, nx = g.nx, flat = FV_SNOW.flat * (FV_LV - 1);
+  var top = B.top, y = B.y, c = B.c, py = B.py, pc = B.pc, hi = h, lo = 0, seen = [], zs = G.playerD / FV.ppm, x, n, j;
+  for (x = 0; x < w; x++) top[x] = -1;                                     // -1：まだ何も塗っていない列
+  for (n = a; n <= b; n++) {
+    var r = rows[n], o = r.i * nx, lod = g.lod[r.l], lo2 = Math.min(lod.length / nx - 1, r.i >> r.l) * nx, yb = g.base[r.i];
+    // テレビの視点は 120 m 上で網が終わるので、手前から平らな色へ溶かす
+    var far = REPLAY.view === 'frontA' ? clamp((r.z - (zs - 118)) / 25, 0, 1) : 1;
+    var vz = r.z - cam.z, x1 = 0, y1 = 0, c1 = 0, sx = 0, ok = false, from = w, to = 0;
+    // 網の点を画面に写して、間の列は直線でつなぐ（画面では xg が大きいほど左）
+    for (j = nx - 1; j >= 0; j--) {
+      var vx = -(-FV_XMAX + j * FV_GDX) - cam.x, vy = yb + g.b[o + j] - cam.y, d = vx * cam.fx + vy * cam.fy + vz * cam.fz;
+      if (d < 0.35) { ok = false; continue; }
+      var s = cam.F / d * k, x2 = cam.cx * k + (vx * cam.rx + vz * cam.rz) * s, y2 = cam.cy * k - (vx * cam.ux + vy * cam.uy + vz * cam.uz) * s, c2 = lod[lo2 + j];
+      if (far < 1) c2 = flat + (c2 - flat) * far;
+      if (ok && x2 > 0 && x1 < w) {
+        var xa = Math.max(0, Math.ceil(x1)), xe = Math.min(w - 1, Math.ceil(x2) - 1), q = 1 / (x2 - x1);
+        for (x = xa; x <= xe; x++) { var f = (x - x1) * q; y[x] = y1 + (y2 - y1) * f; c[x] = c1 + (c2 - c1) * f; }
+        if (xa < from) from = xa; if (xe >= to) to = xe + 1;
+      }
+      x1 = x2; y1 = y2; c1 = c2; sx = s / k; ok = true;
+      if (x1 >= w) break;
     }
-    ctx.fill();
-    q.length = 0;
+    for (x = from; x < to; x++) {
+      var yy = y[x], cc = c[x], t0 = top[x];
+      if (t0 < 0) { t0 = Math.min(h, yy + 2 * k); py[x] = t0; pc[x] = cc; top[x] = t0; if (t0 <= 0) { top[x] = 0; continue; } }   // いちばん手前の行。すき間が出ないよう少し下から
+      if (yy < t0) {
+        // 前の行から今の行まで、色をなめらかに変えながら下から上へ塗る
+        var ya = Math.max(0, Math.ceil(yy)), yz = Math.min(h, Math.ceil(t0)) - 1, dy = py[x] - yy, st = dy > 0.01 ? (pc[x] - cc) / dy : 0, v = cc + (ya - yy) * st, at = ya * w + x;
+        for (var iy = ya; iy <= yz; iy++, at += w, v += st) px[at] = P[v < 0 ? 0 : v > 255 ? 255 : v | 0];
+        if (ya < hi) hi = ya; if (yz >= lo) lo = yz + 1;
+        top[x] = Math.max(0, yy);
+      }
+      py[x] = yy; pc[x] = cc;
+    }
+    if (n < b) fvSnowDetail(cam, r, rows[n + 1], seen, top, k, w, far, zs);   // いちばん奥の行は、奥の層がもう描いている
+  }
+  if (lo > hi) {
+    B.cx.putImageData(B.img, 0, 0, 0, hi, w, lo - hi);
+    ctx.drawImage(B.cv, 0, hi, w, lo - hi, 0, hi / k, w / k, (lo - hi) / k);
+    px.fill(0, hi * w, lo * w);
+    B.cx.clearRect(0, hi, w, lo - hi);
+  }
+  fvSnowPaint(seen, night);
+}
+/* 雪の粒と板の跡のうち、手前のコブに隠れないものを集める（雪面を塗ったあとでまとめて描く） */
+function fvSnowDetail(cam, r, next, seen, top, k, w, far, zs){
+  var g = FV_GRID, hAt = function(i, x){ var u = (x + FV_XMAX) / FV_GDX, j = Math.floor(u); return g.base[i] + g.b[i * g.nx + j] * (1 - u + j) + g.b[i * g.nx + j + 1] * (u - j); };
+  var vis = function(p){ var x = Math.round(p.x * k); return x >= 0 && x < w && p.y * k <= top[x] + 1.5; };
+  if (r.l === 0 && far > 0.5) for (var n = 0; n < g.bits[r.i].length; n++) {
+    var q = g.bits[r.i][n], p = fvP(cam, q.x, hAt(r.i, q.x), r.z); if (!p) continue;
+    var rr = (0.008 + 0.022 * q.r * q.r * q.r) * p.s;
+    if (rr >= 0.45 && vis(p)) seen.push({ t: 0, x: p.x, y: p.y, r: rr, f: q.f });
+  }
+  // 選手が滑ってきた 2 本の板の跡。空中とスタートより後ろには付けない
+  if (!next || next.z < 0 || r.z > zs - 0.2 || zs - r.z > FV_SNOW.trackLen) return;
+  for (n = 0; n < G.airs.length; n++) { var a = G.airs[n]; if (a && r.z * FV.ppm > a.dLip - 2.4 * FV.ppm && next.z * FV.ppm < a.dLand) return; }
+  var f0 = fvFootX(r.z), f1 = fvFootX(next.z); if (f0 === null || f1 === null) return;
+  for (var e = -1; e <= 1; e += 2) {
+    var u = fvP(cam, f0 + e * 0.11, hAt(r.i, f0 + e * 0.11), r.z), v = fvP(cam, f1 + e * 0.11, hAt(next.i, f1 + e * 0.11), next.z);
+    if (u && v && u.y >= v.y - 0.5 && vis(u)) seen.push({ t: 1, p: u, q: v, w: 0.045 * u.s, a: FV_SNOW.track * (1 - (zs - r.z) / FV_SNOW.trackLen) });
   }
 }
-
+function fvSnowPaint(seen, night){
+  if (!seen.length) return;
+  var i, s, dark = [], lite = [];
+  for (i = 0; i < seen.length; i++) {
+    s = seen[i]; if (!s.t) continue;
+    ctx.fillStyle = (night ? 'rgba(52,64,74,' : 'rgba(84,116,160,') + s.a.toFixed(3) + ')';
+    ctx.beginPath(); ctx.moveTo(s.p.x - s.w, s.p.y); ctx.lineTo(s.p.x + s.w, s.p.y); ctx.lineTo(s.q.x + s.w, s.q.y); ctx.lineTo(s.q.x - s.w, s.q.y); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = night ? 'rgba(60,72,78,.34)' : 'rgba(88,118,156,.34)'; ctx.beginPath();
+  for (i = 0; i < seen.length; i++) { s = seen[i]; if (s.t) continue; ctx.moveTo(s.x + s.r * 1.65, s.y + s.r * 0.4); ctx.ellipse(s.x + s.r * 0.35, s.y + s.r * 0.4, s.r * 1.3, s.r * (0.45 + 0.35 * s.f), 0, 0, Math.PI * 2); }
+  ctx.fill();
+  ctx.fillStyle = night ? 'rgba(246,250,249,.75)' : 'rgba(255,255,255,.8)'; ctx.beginPath();
+  for (i = 0; i < seen.length; i++) { s = seen[i]; if (s.t) continue; var rot = (s.f - 0.5) * 1.2; ctx.moveTo(s.x + s.r * Math.cos(rot), s.y + s.r * Math.sin(rot)); ctx.ellipse(s.x, s.y, s.r, s.r * (0.45 + 0.35 * s.f), rot, 0, Math.PI * 2); }
+  ctx.fill();
+}
+/* エア台：雪を固めた形（大きさと位置は今までと同じ。幅 3.6 m・高さ 0.65 m） */
 function fvDrawKicker(cam, a){
-  var zl = a.dLip / FV.ppm, z0 = zl - 2.4, w = 1.8;
+  var zl = a.dLip / FV.ppm, z0 = zl - 2.4, w = 1.8, K = isNightVenue() ? FV_SNOW.kickNight : FV_SNOW.kickDay;
   var P = function(xg, h, z){ return fvP(cam, xg, fvBase(z) + h, z); };
-  var t1 = P(-w, 0, z0), t2 = P(w, 0, z0), t3 = P(w, 0.65, zl), t4 = P(-w, 0.65, zl), f1 = P(-w, 0, zl), f2 = P(w, 0, zl);
+  var t1 = P(-w, 0, z0), t2 = P(w, 0, z0), t3 = P(w, 0.65, zl), t4 = P(-w, 0.65, zl), f1 = P(-w - 0.25, 0, zl + 0.12), f2 = P(w + 0.25, 0, zl + 0.12);
   if (!t1 || !t2 || !t3 || !t4 || !f1 || !f2) return;
-  ctx.fillStyle = '#f7fafd';
-  ctx.beginPath(); ctx.moveTo(t1.x, t1.y); ctx.lineTo(t2.x, t2.y); ctx.lineTo(t3.x, t3.y); ctx.lineTo(t4.x, t4.y); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#b3c6db';   // 手前（谷側）の切り立った面
-  ctx.beginPath(); ctx.moveTo(t4.x, t4.y); ctx.lineTo(t3.x, t3.y); ctx.lineTo(f2.x, f2.y); ctx.lineTo(f1.x, f1.y); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(11,111,208,.75)'; ctx.lineWidth = Math.max(1, 0.07 * t3.s);
+  var s = t3.s, quad = function(p, col){ ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y); for (var i = 1; i < p.length; i++) ctx.lineTo(p[i].x, p[i].y); ctx.closePath(); ctx.fill(); };
+  ctx.fillStyle = K.shadow; ctx.beginPath();      // 台の下の影
+  ctx.ellipse((f1.x + f2.x) / 2 - 0.15 * s, f1.y + 0.02 * s, Math.abs(f1.x - f2.x) / 2 + 0.3 * s, 0.16 * s, 0, 0, Math.PI * 2); ctx.fill();
+  quad([t2, t3, f2], K.side); quad([t1, t4, f1], K.side); quad([t1, t2, t3, t4], K.top);
+  var g = ctx.createLinearGradient(0, Math.min(t3.y, t4.y), 0, Math.max(f1.y, f2.y));
+  g.addColorStop(0, K.face[0]); g.addColorStop(0.75, K.face[1]); g.addColorStop(1, K.face[2]);
+  quad([t4, t3, f2, f1], g);                      // 手前（谷側）の切り立った面
+  ctx.strokeStyle = K.line; ctx.lineWidth = Math.max(0.6, 0.012 * s); ctx.beginPath();   // 固めた雪の筋
+  for (var i = 1; i < 14; i++) {
+    var u = i / 14 + (hash01(i * 7) - 0.5) * 0.03, v0 = 0.12 + 0.3 * hash01(i * 11), v1 = v0 + 0.25 + 0.3 * hash01(i * 5);
+    var xt = t4.x + (t3.x - t4.x) * u, yt = t4.y + (t3.y - t4.y) * u, xb = f1.x + (f2.x - f1.x) * u, yb = f1.y + (f2.y - f1.y) * u;
+    ctx.moveTo(xt + (xb - xt) * v0, yt + (yb - yt) * v0); ctx.lineTo(xt + (xb - xt) * v1, yt + (yb - yt) * v1);
+  }
+  ctx.stroke();
+  ctx.lineCap = 'round'; ctx.strokeStyle = K.hi; ctx.lineWidth = Math.max(1, 0.10 * s);
   ctx.beginPath(); ctx.moveTo(t4.x, t4.y); ctx.lineTo(t3.x, t3.y); ctx.stroke();
+  ctx.strokeStyle = 'rgba(11,111,208,.8)'; ctx.lineWidth = Math.max(1, 0.05 * s);
+  ctx.beginPath(); ctx.moveTo(t4.x, t4.y + 0.05 * s); ctx.lineTo(t3.x, t3.y + 0.05 * s); ctx.stroke(); ctx.lineCap = 'butt';
 }
 
 /* ---- 物（旗門・木・ゴール・キッカーのリップ） ---- */
@@ -6473,7 +6607,7 @@ function renderFront(){
   var zTop = -120, top = fvP(cam, 0, fvBase(zTop), zTop), yTop = top ? top.y : H * 0.3;
   var night = isNightVenue();                            // ★v8.10
   FV_FENCE_X = fvFenceX();
-  FV_PAL = night ? FV_SHADES_NIGHT : FV_SHADES;
+  var pal = night ? FV_SNOW_NIGHT : FV_SNOW_DAY;         // ★v8.23
   if (night) {
     // 夜空。山は描かない（照明の外は見えない）
     var skyN = ctx.createLinearGradient(0, 0, 0, Math.max(40, yTop));
@@ -6491,7 +6625,7 @@ function renderFront(){
   ctx.lineTo(W + 40, yTop + 2); ctx.closePath(); ctx.fill();
   }
   // 斜面（平面）。奥は霞ませる（ナイターは暗く沈ませる）
-  ctx.fillStyle = FV_PAL[fvShade(0, -FV.tan)]; ctx.fillRect(-40, yTop, W + 80, H + 80);
+  ctx.fillStyle = pal.flat; ctx.fillRect(-40, yTop, W + 80, H + 80);
   var sg = ctx.createLinearGradient(0, yTop, 0, yTop + 60);
   sg.addColorStop(0, night ? 'rgba(22,26,34,.9)' : 'rgba(190,210,230,.8)'); sg.addColorStop(1, night ? 'rgba(22,26,34,0)' : 'rgba(190,210,230,0)');
   ctx.fillStyle = sg; ctx.fillRect(-40, yTop, W + 80, 60);
@@ -6508,11 +6642,7 @@ function renderFront(){
   // 奥から手前へ（カメラからの距離の大きい順）
   var items = [];
   var zFarRow = REPLAY.view === 'frontB' ? -30 : Math.max(-30, st.zs - 120);
-  var strips = fvStrips(cam, zFarRow, cam.z - 0.5);
-  for (k = 0; k < strips.length; k++) {
-    var zm = (strips[k].near.z + strips[k].far.z) / 2, dm = dOf(0, fvBase(zm), zm);
-    if (dm > 0.4) items.push({ d: dm, t: 0, o: strips[k] });
-  }
+  var rows = fvSnowRows(cam, zFarRow, cam.z - 0.5, dOf);   // ★v8.23 雪面の行（手前から奥へ）
   for (k = 0; k < (night ? 0 : FV.trees.length); k++) {
     var t = FV.trees[k], dt2 = dOf(t.x, fvBase(t.z), t.z);
     if (dt2 > (REPLAY.view === 'frontA' ? 16 : 1) && dt2 < 500) items.push({ d: dt2, t: 1, o: t });   // 案A はカメラのすぐ横の木を描かない（画面をふさぐため）
@@ -6542,10 +6672,11 @@ function renderFront(){
   // 選手は足元より 0.5 m 手前の距離で並べる（足元のコブより前に描く）
   items.push({ d: dOf(st.hip.xg, fvBase(st.zs + 1.0), st.zs + 1.0) - 0.02, t: 5 });
   items.sort(function(p, q){ return q.d - p.d; });
-  for (k = 0; k < items.length; k++) {
-    var it = items[k];
-    if (it.t === 0) fvDrawStrip(cam, it.o);
-    else if (it.t === 1) fvDrawTree(cam, it.o);
+  /* ★v8.23 雪面は、エア台・ゴール・選手・スタートの幕の所で区切ってまとめて塗る（それより奥の雪面 → 物 → 手前の雪面）。
+     コースの脇の物（木・旗門・フェンス・照明・ボード）は平らな雪の上にあって隠れないので、区切らずに雪面のあとで描く */
+  var upTo = rows.length - 1, side = [];
+  var drawItem = function(it){
+    if (it.t === 1) fvDrawTree(cam, it.o);
     else if (it.t === 2 && night) fvDrawBoard(cam, it.o.z);
     else if (it.t === 2) { fvDrawGate(cam, -FV.courseHalf, it.o.z, it.o.col); fvDrawGate(cam, FV.courseHalf, it.o.z, it.o.col); }
     else if (it.t === 6) fvDrawFence(cam, it.o.z);
@@ -6554,7 +6685,21 @@ function renderFront(){
     else if (it.t === 3) fvDrawKicker(cam, it.o);
     else if (it.t === 4) fvDrawFinish(cam, st);
     else { fvDrawCloud(cam, st); fvDrawSpray(cam, st); fvDrawSkier(cam, st); /* ★v8.6 頭の高さの点線は出さない（城さん 2026-09-28） */ }
+  };
+  var snowTo = function(d){                              // 距離 d より奥の雪面を塗り、たまっている脇の物を描く
+    var n = upTo; while (n > 0 && rows[n].d >= d) n--;     // 物をまたぐ 1 行は奥の層に入れる（物の足元に雪をかぶせない）
+    if (n < upTo) { fvSnowLayer(cam, rows, n, upTo, pal, night); upTo = n; }
+    for (var e = 0; e < side.length; e++) drawItem(side[e]);
+    side.length = 0;
+  };
+  for (k = 0; k < items.length; k++) {
+    if (items[k].t === 1 || items[k].t === 2 || items[k].t === 6 || items[k].t === 7) { side.push(items[k]); continue; }
+    // エア台とゴールの線は、足元の手前の端まで雪を塗ってから描く
+    var zf = items[k].t === 3 ? items[k].o.dLip / FV.ppm + 0.3 : items[k].t === 4 ? zEnd + 0.3 : null;
+    snowTo(zf === null ? items[k].d : Math.min(items[k].d, dOf(0, fvBase(zf), zf)));
+    drawItem(items[k]);
   }
+  snowTo(-1);
   // ★v8.6 選手を囲む赤い輪は出さない（城さん 2026-09-28）
 }
 function replaySetView(v){
