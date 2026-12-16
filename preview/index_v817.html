@@ -2542,6 +2542,8 @@ window.addEventListener('keyup', function(e){
 stage.addEventListener('pointerdown', function(e){
   soundUnlock();                                         // iOS は利用者が触るまで音を出せない
   if (e.target.closest('button')) return;                // HUD ボタンは対象外
+  // ★v8.17 リプレイ中は滑りの入力がない。ここで preventDefault すると、iPhone（WebKit）で click が来ず、タップでスキップできない版がある
+  if (REPLAY.active) return;
   e.preventDefault();
   var rect = stage.getBoundingClientRect();
   var dir = (e.clientX - rect.left) < rect.width / 2 ? SIDE_LEFT : SIDE_RIGHT;
@@ -5572,8 +5574,14 @@ function closeReplay(){
   updateHud();
   elResultOv.classList.remove('hidden');               // ★showResult は呼ばない（点のカウントアップや記録をやり直さない）
   // ★v8.8 自動のリプレイのあとは、ここで初めてリザルトを見るので、TOTAL の数え上げをここで見せる（記録には触れない）
-  if (REPLAY.auto) { REPLAY.auto = false; elResultOv.scrollTop = 0; if (G.score) countUpTotal(G.score.totalScore); }
+  if (REPLAY.auto) { REPLAY.auto = false; resGuardUntil = performance.now() + 500; elResultOv.scrollTop = 0; if (G.score) countUpTotal(G.score.totalScore); }
 }
+/* ★v8.17 自動リプレイが閉じてリザルトが出た直後 0.5 秒は、リザルトのボタン・リンクを受け付けない。
+   すばやく 2 回タップしたとき、2 回目が RETRY や協賛リンクに当たってしまうため */
+var resGuardUntil = 0;
+elResultOv.addEventListener('click', function(e){
+  if (performance.now() < resGuardUntil) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 document.getElementById('btnReplay').addEventListener('click', startReplay);
 document.getElementById('btnReplayClose').addEventListener('click', closeReplay);
 
