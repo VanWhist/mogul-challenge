@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.32 -->
+<!-- MOGUL CHALLENGE v8.33 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -2636,7 +2636,10 @@ window.addEventListener('blur', function(){ heldDirs.clear(); pointerDirs.clear(
 window.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 
 // RESTART / RETRY は同じ seed で同じコースを作り直し、そのままカウントダウンへ（§27）
-document.getElementById('btnRestart').addEventListener('click', function(){ resetGame(); startCountdown(); });
+document.getElementById('btnRestart').addEventListener('click', function(){
+  if (G && (G.tut || G.fromTutorial)) { startTutorial(); return; }   // ★v8.33 練習中は練習の最初から（大会の本番を始めない）
+  resetGame(); startCountdown();
+});
 document.getElementById('btnRetry').addEventListener('click',   function(){
   if (G && G.pbInfo && G.pbInfo.tutorial) { goTour(); return; }   // ★v8.17 チュートリアルのあとは同じ設定でやり直さず、ツアー画面へ
   resetGame(); startCountdown();
@@ -3801,6 +3804,14 @@ function tutJudgedCount(){
   return n;
 }
 
+/* ★v8.33 計測タイムの進み方。止めて説明している間は 0、ゆっくりの間はその倍率（本番の速さで滑った時間に直す）。
+   説明を読む長さで TIME の点が変わらないようにするため */
+function tutClockScale(){
+  var T = G.tut;
+  if (!T || T.free) return 1;
+  return (T.wait || T.hold > 0) ? 0 : T.scale;
+}
+
 /* 移動する前に呼ぶ。止めている間は scrollFactor を 0 にする */
 function tutPreMove(){
   var T = G.tut; if (!T) return;
@@ -3864,7 +3875,7 @@ function tutPostMove(dt){
       G.playerD = g.dLip + gu * (g.dLand - g.dLip);
       T.wait = true;
       tutShow('エア ②空中', 'いまタップ。<em>' + tutBonusWhat(g.trick) + '</em>',
-              '押すのは飛んだ直後から頂点のあたりまで。押さなくても着地はできます。',
+              '技の名前が出ている間に押します。練習では押すまで止まりますが、本番は着地のタップだけでもOK。',
               'タップしてください', 'both');
     }
   } else if (name === 'airLand') {
@@ -4240,9 +4251,10 @@ function update(now){
     if (G.countdown <= 0) G.phase = 'running';
   }
   if (G.phase === 'running') {
-    G.runTime += dt;                                  // 計測タイム（フィニッシュで止まる）
-    G.balanceSum  += G.balance * dt;                  // 平均BALANCE は時間平均（§18.2(3)）
-    G.balanceTime += dt;
+    var runDt = dt * tutClockScale();                 // ★v8.33 チュートリアル以外はいつも dt のまま
+    G.runTime += runDt;                               // 計測タイム（フィニッシュで止まる）
+    G.balanceSum  += G.balance * runDt;               // 平均BALANCE は時間平均（§18.2(3)）
+    G.balanceTime += runDt;
   } else if (G.phase === 'finished' && G.resultTimer > 0) {
     G.resultTimer = Math.max(0, G.resultTimer - dt);
     if (G.resultTimer <= 0) showResult();
