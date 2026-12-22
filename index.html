@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.39 -->
+<!-- MOGUL CHALLENGE v8.40 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -953,6 +953,7 @@ var CONFIG = {
   soundVolume: 0.16,
   /* ★v8.37 会場の音（§20.6）。crowd＝観客の人数の目安（重ねる声の数）と大きさ。free＝フリープレイ。チュートリアルと見本では鳴らさない */
   crowdOn: true,
+  murmurVol: 0.26,             // ★v8.40 リプレイ「テレビ」の観客のざわめきの大きさ（0 で鳴らさない）
   windVol: 0.15,               // ★v8.39 滑走中の風の大きさ（0 で鳴らさない）
   windDuck: { perfect: 0.30, good: 0.30, ok: 0.20, miss: 0.12, majorMiss: 0.12, whiff: 0.02, set: 0.25 },   // 判定音が鳴っている間の風の大きさ（1＝下げない）
   gateVol: 1.6,                // スタートの合図の声の大きさ
@@ -3737,6 +3738,7 @@ function crowdSize(){
 /* 判定音の間だけ歓声と風を下げ、鳴り終わったら戻す */
 function crowdDuck(kind){
   windDuck(kind);                                          // ★v8.39
+  murmurDuck(kind);                                        // ★v8.40
   if (!CROWD.bus || !CROWD.live.length) return;
   try {
     var g = CROWD.bus.gain, t = audioCtx.currentTime;
@@ -3876,7 +3878,96 @@ function windDuck(kind){
   } catch (e) { /* 続ける */ }
 }
 
-document.addEventListener('visibilitychange', function(){ if (document.hidden) { crowdStop(); windStep(); } });
+/* ★v8.40 リプレイの「テレビ」だけ、観客のざわめき（§20.6）。エアとゴールの近くで大きく、大きい大会ほど人数が多い。G は読むだけ */
+var MURMUR = { n: null, buf: null, job: null, at: 0, off: false };
+/* 話し声の波を 1 回だけ作る。14 人が、短い言葉を間を空けて話す（言葉としては聞こえない）。6 秒の輪。
+   毎コマ呼び、1 コマに 1 人ずつ組み立てる。滑走とカウントの間は進めない（遅い端末で画面を止めないため） */
+function murmurPrepare(){
+  if (MURMUR.buf || MURMUR.off || !audioCtx || !CROWD.cheer || !(CONFIG.murmurVol > 0)) return;
+  if (!SAMPLE.on && !REPLAY.active && G && (G.phase === 'running' || G.phase === 'countdown')) return;
+  var J = MURMUR.job, sr = 44100, L = 6;
+  if (J && J.i > 14) return;                               // 書き出し中
+  try {
+    if (!J) {
+      var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OC) { MURMUR.off = true; return; }
+      J = MURMUR.job = { oc: new OC(1, sr * (L + 2), sr), i: 0, x: 840 }; return;
+    }
+    var oc = J.oc, rnd = function(){ J.x = (Math.imul(J.x, 1103515245) + 12345) & 0x7fffffff; return J.x / 0x7fffffff; };      // 乱数は専用
+    if (J.i++ < 14) {
+      var f0 = rnd() < 0.65 ? 95 + rnd() * 50 : 170 + rnd() * 60, t = rnd() * 1.2, v = 0.4 + rnd() * 0.6;
+      var osc = oc.createOscillator(), a = oc.createBiquadFilter(), b = oc.createBiquadFilter(), bg = oc.createGain(), env = oc.createGain();
+      osc.type = 'sawtooth'; a.type = b.type = 'bandpass'; a.Q.value = 5; b.Q.value = 8; bg.gain.value = 0.45; env.gain.value = 0;
+      osc.connect(a); osc.connect(b); a.connect(env); b.connect(bg); bg.connect(env); env.connect(oc.destination);
+      while (t < L) {
+        for (var k = 3 + Math.floor(rnd() * 6), top = f0 * (1.05 + rnd() * 0.2); k > 0 && t < L; k--) {      // ひと言＝3〜8 音
+          var d = 0.11 + rnd() * 0.13;
+          osc.frequency.setValueAtTime(top, t); top *= 0.97;
+          a.frequency.setValueAtTime(320 + rnd() * 420, t); b.frequency.setValueAtTime(900 + rnd() * 1100, t);
+          env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(v * (0.6 + rnd() * 0.4), t + d * 0.3); env.gain.linearRampToValueAtTime(0, t + d);
+          t += d + 0.02;
+        }
+        t += 0.2 + rnd() * 0.9;
+      }
+      osc.start(0); osc.stop(L + 1);
+      return;
+    }
+    oc.oncomplete = function(e){
+      try {
+        var s = e.renderedBuffer.getChannelData(0), c = audioCtx.createBuffer(1, sr * L, sr), o = c.getChannelData(0);
+        for (var j = 0; j < s.length; j++) o[j % o.length] += s[j];
+        crowdNorm(o, 0.2); MURMUR.buf = c; MURMUR.job = null;
+      } catch (err) { /* ざわめきなしで続ける */ }
+    };
+    var pr = oc.startRendering(); if (pr && pr.catch) pr.catch(function(){});
+  } catch (e) { MURMUR.off = true; }                       // ざわめきなしで続ける
+}
+/* いまの大きさ（0〜1）。鳴らさない場面は -1 */
+function murmurLevel(sz){
+  if (!sz || MURMUR.off || !(CONFIG.murmurVol > 0) || !MURMUR.buf || document.hidden || !REPLAY.active || REPLAY.view !== 'frontA' || rotLocked()) return -1;
+  if (REPLAY.slow) return 0.8;
+  var m = FV.ppm, d = G.playerD;
+  if (d > G.finishD - 25 * m) return 1;
+  for (var i = 0; i < G.airs.length; i++) if (G.airs[i] && d > G.airs[i].dLip - 25 * m && d < G.airs[i].dLand + 12 * m) return 1;
+  return 0.5;
+}
+/* 毎コマ呼ぶ。音の指示は 0.1 秒に 1 回だけ */
+function murmurStep(){
+  if (!MURMUR.buf) murmurPrepare();
+  if (!REPLAY.active && !MURMUR.n) return;
+  var sz = crowdSize(), k = murmurLevel(sz);
+  if (k < 0 && !MURMUR.n) return;
+  try {
+    var t = audioCtx.currentTime, w = MURMUR.n;
+    if (k < 0) {                                           // 0.5 秒ほどで消して止める
+      w.amp.gain.cancelScheduledValues(t); w.amp.gain.setTargetAtTime(0, t, 0.12); w.src.forEach(function(s){ s.stop(t + 0.8); }); MURMUR.n = null; return;
+    }
+    if (!w) {
+      w = MURMUR.n = { src: [], amp: audioCtx.createGain(), duck: audioCtx.createGain(), c: Math.min(4, Math.ceil(sz.n / 2)) };
+      var lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500;
+      w.amp.gain.value = 0; lp.connect(w.amp); w.amp.connect(w.duck); w.duck.connect(audioCtx.destination);
+      for (var i = 0; i < w.c; i++) {
+        var s = audioCtx.createBufferSource(); s.buffer = MURMUR.buf; s.loop = true; s.playbackRate.value = 1 - i * 0.07;
+        s.connect(lp); s.start(t, i * 1.45); w.src.push(s);
+      }
+      MURMUR.at = -1;
+    }
+    if (t - MURMUR.at < 0.1 && MURMUR.at >= 0) return;
+    MURMUR.at = t;
+    w.amp.gain.setTargetAtTime(CONFIG.soundVolume * CONFIG.murmurVol * sz.vol * k / Math.sqrt(w.c), t, 0.5);
+  } catch (e) {                                            // 鳴らせなくても続ける。このあとはざわめきなしにする
+    try { MURMUR.n.duck.disconnect(); MURMUR.n.src.forEach(function(s){ s.stop(); }); } catch (e2) { /* 続ける */ }
+    MURMUR.n = null; MURMUR.off = true;
+  }
+}
+function murmurDuck(kind){
+  if (!MURMUR.n) return;
+  try {
+    var g = MURMUR.n.duck.gain, t = audioCtx.currentTime;
+    g.cancelScheduledValues(t); g.setTargetAtTime(CONFIG.crowdDuck[kind], t, 0.01); g.setTargetAtTime(1, t + 0.20, 0.08);
+  } catch (e) { /* 続ける */ }
+}
+
+document.addEventListener('visibilitychange', function(){ if (document.hidden) { crowdStop(); windStep(); murmurStep(); } });
 
 window.playJudge = playJudge;
 window.carve = carve;
@@ -6003,6 +6094,7 @@ var FRAME_LAST = performance.now();   // ひとつ前のコマの時刻（リプ
 function frame(now){
   var gapMs = Math.max(0, now - FRAME_LAST); FRAME_LAST = now;
   windStep();                                            // ★v8.39 滑走中の風
+  murmurStep();                                          // ★v8.40 リプレイのざわめき
   // ★v8.17 横向きで「たてにしてね」を出している間は、滑走・カウントダウン・リプレイ・見本を進めない（時間も止める）
   if (rotLocked() && G) {
     if (REPLAY.active) { REPLAY.t0 += gapMs; if (REPLAY.endAt !== null) REPLAY.endAt += gapMs; if (REPLAY.autoAt) REPLAY.autoAt += gapMs; }   // 止めた分だけ開始時刻をずらす
