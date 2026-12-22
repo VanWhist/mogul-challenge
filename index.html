@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.33 -->
+<!-- MOGUL CHALLENGE v8.34 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -465,6 +465,15 @@
   #stage.narrow #replayBig::before{width:7px;height:7px;margin-right:6px;}
   /* ★v8.3 視点の切り替え（リプレイの中だけ。§32.12）。再生中はキーのヒントを隠してボタンの場所を空ける */
   #btnReplayView{display:none;}
+  /* ★v8.34 テレビの視点：中継のように、右下の名前とタイムだけにする（ほかの数字は「いつもの」で見られる） */
+  #tvBox{display:none;position:absolute;right:0;bottom:calc(74px + env(safe-area-inset-bottom, 0px));z-index:3;pointer-events:none;min-width:150px;
+    background:#0f1e4a;color:#fff;border-left:5px solid #e23b2e;padding:6px 14px 7px 11px;box-shadow:0 2px 10px rgba(0,0,0,.25);}
+  #tvName{font-size:11px;font-weight:800;letter-spacing:.06em;opacity:.92;}
+  #tvRow{display:flex;align-items:baseline;justify-content:space-between;gap:14px;}
+  #tvTime{font-size:24px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;}
+  #tvPts{font-size:12px;font-weight:800;color:#ffd54a;white-space:nowrap;}
+  body.replaying.tvView #tvBox{display:block;}
+  body.replaying.tvView #topbar,body.replaying.tvView #counters,body.replaying.tvView #judgeText,body.replaying.tvView #airInfo,body.replaying.tvView #progress{visibility:hidden;}
   body.replaying #btnReplayView{display:inline-block;min-width:96px;border-color:rgba(11,111,208,.45);color:#0b6fd0;}
   body.replaying #hint{visibility:hidden;}
   button{appearance:none;border:1px solid rgba(13,27,42,.18);background:rgba(255,255,255,.9);
@@ -568,6 +577,7 @@
   </div>
 
   <div class="hud" id="judgeText"></div>
+  <div id="tvBox"><div id="tvName"></div><div id="tvRow"><span id="tvTime">0.0</span><span id="tvPts"></span></div></div>
   <div id="replayBig">REPLAY</div>
   <div id="replaySkip">画面をタップでスキップ</div>
 
@@ -5871,6 +5881,15 @@ function startReplay(){
   fvPrepare();                                          // ★v8.3 前からの視点の地形（コースから作る。描くだけ）
   replayStep(REPLAY.t0);
 }
+/* ★v8.34 テレビの視点の右下の表示。滑っている間は 0.1 秒まで、ゴールで 0.01 秒までとタイムの点 */
+function tvBoxUpdate(last){
+  document.body.classList.toggle('tvView', REPLAY.view === 'frontA');
+  if (REPLAY.view !== 'frontA') return;
+  var S = REPLAY.realG && REPLAY.realG.score;
+  document.getElementById('tvName').textContent = TOUR.applied && tourEv(TOUR.key) ? tourEv(TOUR.key).name : 'FREE RUN';
+  document.getElementById('tvTime').textContent = last && S ? S.time.toFixed(2) : (Math.floor(G.runTime * 10) / 10).toFixed(1);
+  document.getElementById('tvPts').textContent = last && S ? 'TIME ' + S.timeScore.toFixed(1) : '';
+}
 function replayStep(now){
   var fr = REPLAY.frames, n = fr.length;
   var t = fr[0].t + (now - REPLAY.t0) / 1000;           // 記録した時刻どおりに進める（端末のコマ数に左右されない）
@@ -5881,6 +5900,7 @@ function replayStep(now){
     replayFire(i);
     REPLAY.idx = i;
   }
+  if (!REPLAY.sample) tvBoxUpdate(G.phase === 'finished');
   REPLAY.hudAcc += 1;
   if (REPLAY.hudAcc >= 6) { REPLAY.hudAcc = 0; updateHud(); }
   if (i >= n - 1) {
@@ -5894,7 +5914,7 @@ function closeReplay(){
   G = REPLAY.realG; REPLAY.realG = null; REPLAY.active = false;
   heldDirs.clear(); pointerDirs.clear();
   document.body.classList.remove('replaying');
-  document.body.classList.remove('rpAuto');           // ★v8.17
+  document.body.classList.remove('rpAuto', 'tvView');  // ★v8.17 ★v8.34
   showJudge(null);
   updateHud();
   elResultOv.classList.remove('hidden');               // ★showResult は呼ばない（点のカウントアップや記録をやり直さない）
@@ -6342,7 +6362,7 @@ function fvSkier(){
              fL: fLa, fR: fRa, hands: hands, elbows: elbows, poles: poles, skis: skis, airH: airH, other: other,
              shadowX: footX, groundY: (airH > 0.05 ? fvBase(zs) : Math.min(gL, gR)) };
   // ★段階2 ② 回る技：体全体（板・ストックを含む）を体の中心まわりに回す。向きと軸は FV_SPIN_DIR（仮）
-  st.facing = 1;
+  st.facing = 1; st.fwd = [0, 0, 1];
   var gq = (muteW > 0.9 && look.grabs[gKind].quick) ? look.grabs[gKind] : null;
   st.grip = gq ? { hand: gq.hand, ski: gq.ski } : null;        // 指が板を握っている絵を描く
   st.behindArm = (muteW > 0.3 && look.grabs[gKind].behind) ? look.grabs[gKind].hand : -1;   // JAPAN：脚の後ろを通す腕
@@ -6388,6 +6408,7 @@ function fvSkier(){
       pts.forEach(function(q){ fvRotAxis(q, ctr, n, FV_SPIN_DIR.yaw * yawA); });
     }
     st.facing = (fwd.z - hip.z) >= 0 ? 1 : -1;            // −1＝背中がカメラ側
+    st.fwd = [fwd.xg - hip.xg, fwd.y - hip.y, fwd.z - hip.z];
     st.upright = upv.y - hip.y;
   }
   // 転倒：足元を軸に横へ倒す（描くだけ）
@@ -6405,6 +6426,33 @@ function fvSkier(){
 /* ---- カメラの 2 案 ----
    どちらも縦の向きは「斜面＋一定の高さ」を狙い、選手の腰そのものは追わない。
    腰を追うと画面の中で選手が止まり、吸収が合っているか（頭が上下しないか）が見えなくなるため */
+/* ★v8.34 テレビの視点のカメラの切り替え（W杯の中継の作りに合わせた。描くだけで、判定・採点・記録には触れない）
+   どのカメラかは選手のいる位置（zs）だけで決める。向きと大きさも位置から毎回計算するので、コマ数に左右されない
+   ・side＝コースの脇の低い所から斜めに見上げる：z・x＝立つ位置、y＝雪からの高さ、size＝選手の大きさ（画面の高さに対する割合）
+   ・front＝正面の望遠：size を a から b へ、区間の中で少しずつ変える
+   ・見本（SAMPLE）は今までどおり正面 1 台 */
+var FV_TV = {
+  start: 15, startCam: { ahead: 7, x: 4.6, y: 1.1, size: 0.30 },
+  air1:  { before: 8, after: 2.5, ahead: 6, x: 11, y: 0.6, size: 0.19 },
+  air2:  { before: 8, after: 2.5, ahead: 6, x: -12, y: 0.6, size: 0.17 },
+  wide: 0.15, close: 0.40, closeLen: 26, last: [0.17, 0.12]
+};
+function fvTvShot(zs){
+  if (SAMPLE.on) return null;
+  var T = FV_TV, ppm = FV.ppm, zF = G.finishD / ppm, A = G.airs[0], B = G.airs[1];
+  var side = function(q, z){ return { side: true, z: z, x: q.x, y: q.y, size: q.size }; };
+  if (zs < T.start) return side(T.startCam, T.start + T.startCam.ahead);
+  if (!A || !B) return { a: T.wide, b: T.wide, z0: 0, z1: zF };
+  var a0 = A.dLip / ppm - T.air1.before, a1 = A.dLand / ppm + T.air1.after, b0 = B.dLip / ppm - T.air2.before, b1 = B.dLand / ppm + T.air2.after;
+  if (zs < a0) return { a: 0.17, b: 0.21, z0: T.start, z1: a0 };
+  if (zs < a1) return side(T.air1, a1 + T.air1.ahead);
+  if (zs >= b1) return { a: T.last[0], b: T.last[1], z0: b1, z1: zF };
+  if (zs >= b0) return side(T.air2, b1 + T.air2.ahead);
+  var c0 = a1 + (b0 - a1) * 0.45, c1 = c0 + T.closeLen;               // 中間のコブ：引き → 寄り → 引き
+  if (zs < c0) return { a: T.wide, b: T.wide * 1.15, z0: a1, z1: c0 };
+  if (zs < c1) return { a: T.close, b: T.close * 1.12, z0: c0, z1: c1, close: true };
+  return { a: T.wide, b: T.wide * 1.1, z0: c1, z1: b0 };
+}
 var FV_HEAD = 1.73;   // 吸収がそろっているときの頭の高さ（斜面から。PERFECT が続くオートプレイの平均）
 function fvMakeCam(mode, st){
   var H = view.H, aim = fvBase(st.zs) + 0.95 + st.airH, zF = G.finishD / FV.ppm;
@@ -6419,7 +6467,17 @@ function fvMakeCam(mode, st){
   var zT = zF + 25, C = { xg: -2.0, y: fvBase(zT) + 2.5, z: zT };
   var dx = -st.hip.xg - (-C.xg), dy = aim - C.y, dz = st.zs - C.z, dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
   var nz = isNightVenue() ? CONFIG.nightTvZoom : 1, nax = isNightVenue() ? CONFIG.nightTvAimX : 0;   // ★v8.10
-  var F = clamp(0.20 * H * dist / 1.8 * nz, H * 1.2 * nz, H * 60);
+  var tv = fvTvShot(st.zs), size = 0.20;                // ★v8.34
+  if (tv && tv.side) {
+    C = { xg: tv.x, y: fvBase(tv.z) + tv.y, z: tv.z };
+    dx = st.hip.xg - C.xg; dy = aim - C.y; dz = st.zs - C.z; dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    var cs = fvCamera(C, { xg: st.hip.xg * 0.8, y: aim, z: st.zs }, tv.size * H * dist / 1.8);
+    cs.cy = H * 0.52; cs.side = tv.x > 0 ? 1 : -1;
+    return cs;
+  }
+  if (tv && tv.close) { tv.a += (0.24 - tv.a) * clamp(G.fallAnim, 0, 1); tv.b += (0.24 - tv.b) * clamp(G.fallAnim, 0, 1); }   // 転んだら引いて、体と板が画面から切れないようにする
+  if (tv) { size = tv.a + (tv.b - tv.a) * clamp((st.zs - tv.z0) / (tv.z1 - tv.z0), 0, 1); nz = 1; }
+  var F = clamp(size * H * dist / 1.8 * nz, H * 1.2 * nz, H * 60);
   var cam = fvCamera(C, { xg: st.hip.xg * 0.8 + nax, y: aim, z: st.zs }, F);
   cam.cy = H * 0.52;
   return cam;
@@ -6546,6 +6604,24 @@ function fvSnowRows(cam, zFar, zNear, dOf){
   }
   return out;
 }
+/* ★v8.34 斜めのカメラ：1 行が画面の中で斜めに走るので、画面の外かどうかでは間引かず、カメラからの距離だけでまとめる */
+function fvSnowRowsSide(cam, zFar, zNear, dOf){
+  var g = FV_GRID, out = [], i = Math.min(g.nz - 1, Math.floor((zNear - g.z0) / FV_GDZ)), iFar = Math.max(0, Math.floor((zFar - g.z0) / FV_GDZ));
+  while (i >= iFar) {
+    var z = g.z0 + i * FV_GDZ, far = cam.z - z, l = far > 60 ? 3 : far > 38 ? 2 : far > 22 ? 1 : 0;
+    out.push({ i: i, l: l, z: z, d: dOf(0, g.base[i], z) });
+    i = i > iFar ? Math.max(iFar, ((i - 1) >> l) << l) : -1;
+  }
+  return out;
+}
+/* ★v8.34 斜めのカメラの斜面の形：コースの両側 24 m と上の端までを雪にして、その上は空にする（中継の、斜めに傾いた斜面） */
+function fvSlopeEdge(cam){
+  var X = 24, zT = cam.z - 110, p = [], add = function(x, z){ var q = fvP(cam, x, fvBase(z), z); if (q) p.push(q); }, k;
+  for (k = 0; k <= 40; k++) add(X, cam.z + 10 - (120 * k) / 40);
+  for (k = 1; k < 12; k++) add(X - 2 * X * k / 12, zT);
+  for (k = 40; k >= 0; k--) add(-X, cam.z + 10 - (120 * k) / 40);
+  return p;
+}
 /* 雪面を塗る小さな画像（画面の 1.5 倍までの細かさ） */
 var FV_BUF = { cv: null, cx: null, img: null, px: null, w: 0, h: 0, k: 1, top: null };
 function fvBufReady(){
@@ -6566,7 +6642,7 @@ function fvSnowLayer(cam, rows, a, b, pal, night){
   for (n = a; n <= b; n++) {
     var r = rows[n], o = r.i * nx, lod = g.lod[r.l], lo2 = Math.min(lod.length / nx - 1, r.i >> r.l) * nx, yb = g.base[r.i];
     // テレビの視点は 120 m 上で網が終わるので、手前から平らな色へ溶かす
-    var far = REPLAY.view === 'frontA' ? clamp((r.z - (zs - 118)) / 25, 0, 1) : 1;
+    var far = REPLAY.view === 'frontA' ? clamp((r.z - (zs - (cam.side ? 58 : 118))) / 25, 0, 1) : 1;
     var vz = r.z - cam.z, x1 = 0, y1 = 0, c1 = 0, sx = 0, ok = false, from = w, to = 0;
     // 網の点を画面に写して、間の列は直線でつなぐ（画面では xg が大きいほど左）
     for (j = nx - 1; j >= 0; j--) {
@@ -6650,6 +6726,7 @@ function fvDrawKicker(cam, a){
   var g = ctx.createLinearGradient(0, Math.min(t3.y, t4.y), 0, Math.max(f1.y, f2.y));
   g.addColorStop(0, K.face[0]); g.addColorStop(0.75, K.face[1]); g.addColorStop(1, K.face[2]);
   quad([t4, t3, f2, f1], g);                      // 手前（谷側）の切り立った面
+  if (cam.side) quad(cam.side > 0 ? [t2, t3, f2] : [t1, t4, f1], K.side);   // ★v8.34 斜めのカメラ：手前の横の面
   ctx.strokeStyle = K.line; ctx.lineWidth = Math.max(0.6, 0.012 * s); ctx.beginPath();   // 固めた雪の筋
   for (var i = 1; i < 14; i++) {
     var u = i / 14 + (hash01(i * 7) - 0.5) * 0.03, v0 = 0.12 + 0.3 * hash01(i * 11), v1 = v0 + 0.25 + 0.3 * hash01(i * 5);
@@ -6685,8 +6762,8 @@ function fvDrawGate(cam, xg, z, col){
 var FV_FENCE_X = null;
 function fvFenceX(){ return -(FV.courseHalf + 1.1); }
 function fvDrawFence(cam, z){
-  var x = FV_FENCE_X, z1 = z + 3, h = 1.15;
-  var a = fvP(cam, x, fvBase(z), z), b = fvP(cam, x, fvBase(z1), z1), c = fvP(cam, x, fvBase(z1) + h, z1), d = fvP(cam, x, fvBase(z) + h, z);
+  var x = FV_FENCE_X, z1 = z + 3, h = 1.15, dn = cam.side ? 0.3 : 0;   // ★v8.34 斜めのカメラ：裾を少し下げて、後ろの木の根元を隠す
+  var a = fvP(cam, x, fvBase(z) - dn, z), b = fvP(cam, x, fvBase(z1) - dn, z1), c = fvP(cam, x, fvBase(z1) + h, z1), d = fvP(cam, x, fvBase(z) + h, z);
   if (!a || !b || !c || !d) return;
   ctx.fillStyle = '#17563a';
   ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
@@ -6845,6 +6922,9 @@ function fvDrawHead(cam, st, back, edge){
   ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.98, r * 1.08, 0, 0, Math.PI * 2); ctx.fill();
   if (back) { ctx.globalAlpha = clamp(far / (0.8 * r), 0, 1); ctx.fillStyle = C.frame; ctx.fillRect(-r * 0.95, -r * 0.05, r * 1.9, r * 0.22); ctx.globalAlpha = 1; }   // 後ろはゴーグルのベルト（てっぺんが見えるときは消す。向きが急に変わって跳ねるため）
   else {
+    if (st.oblique) {                                    // ★v8.34 斜めから：ゴーグルを顔の向く側へ寄せ、ヘルメットからはみ出さないよう切り抜く
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 1.04, r * 1.12, 0, 0, Math.PI * 2); ctx.clip(); ctx.translate(clamp(st.faceX, -1, 1) * r * 0.75 * (st.upright === undefined || st.upright >= 0 ? 1 : -1), 0);
+    }
     ctx.fillStyle = C.buff; box(-r * 0.55, r * 0.5, r * 1.1, r * 0.5, r * 0.2); ctx.fill();
     ctx.fillStyle = C.frame; box(-r * 0.86, -r * 0.22, r * 1.72, r * 0.80, r * 0.3); ctx.fill();
     ctx.fillStyle = C.lens; box(-r * 0.72, -r * 0.10, r * 1.44, r * 0.56, r * 0.22); ctx.fill();
@@ -6857,9 +6937,10 @@ function fvDrawSkier(cam, st){
   fvDrawShadow(cam, st);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   var back = st.facing < 0;   // 回る技で背中がカメラ側：腕は体の向こう側になるので先に描き、ゴーグルは描かない
+  var armFar = function(l){ var a = fvP(cam, l[1].xg, l[1].y, l[1].z), c = fvMix(st.sho, st.hip, 0.35), q = fvP(cam, c.xg, c.y, c.z); return !a || !q || a.d > q.d; };   // ★v8.34 斜めのカメラ：胴より遠い腕を先に
   var drawArms = function(far){   // far：体の向こう側の腕を描く番か。JAPAN でつかむ腕だけは脚の後ろを通るので、手前と奥が逆になる
     [[st.shL, st.elbows[0], st.hands[0]], [st.shR, st.elbows[1], st.hands[1]]].forEach(function(l, i){
-      if ((back !== (i === st.behindArm)) !== far) return;
+      if ((st.oblique ? armFar(l) : back !== (i === st.behindArm)) !== far) return;
       fvLimb(cam, l[0], l[1], 0.175, 0.15, C.jacketDark, { capA: 1, capB: 1, grow: edge }); fvLimb(cam, l[1], l[2], 0.15, 0.125, C.jacketDark, { capA: 1, capB: 1, grow: edge });
       fvLimb(cam, l[0], l[1], 0.175, 0.15, C.jacket, { shade: C.jacketDark, capA: 1, capB: 1 }); fvLimb(cam, l[1], l[2], 0.15, 0.125, C.jacket, { shade: C.jacketDark, capA: 1, capB: 1 });
       fvDot(cam, l[2], 0.085, C.gloveEdge); fvDot(cam, l[2], 0.073, C.glove);
@@ -6887,7 +6968,7 @@ function fvDrawSkier(cam, st){
     .forEach(function(l){ fvDrawLeg(cam, l[0], l[1], l[2], edge); });
   fvDrawTorso(cam, st, edge);
   drawArms(false);
-  if (st.grip && back === (st.grip.hand === st.behindArm)) drawGrip();   // 手前を通る腕なら、腕のあとにもう一度
+  if (st.grip && (st.oblique ? !armFar([0, st.elbows[st.grip.hand]]) : back === (st.grip.hand === st.behindArm))) drawGrip();   // 手前を通る腕なら、腕のあとにもう一度
   fvDrawHead(cam, st, back, edge);
 }
 /* ★v8.20 選手の後ろに残る薄い雪煙（W杯の映像）。滑ってきた道の決まった場所に置き、離れるほど広がって消える。
@@ -6938,6 +7019,10 @@ function renderFront(){
   var W = view.W, H = view.H;
   ctx.setTransform(view.scale * view.dpr, 0, 0, view.scale * view.dpr, 0, 0);
   var st = fvSkier(), cam = fvMakeCam(REPLAY.view, st);
+  if (cam.side) {                                        // ★v8.34 斜めのカメラ：顔が向く側をカメラの向きで決める
+    var fw = st.fwd, fc = -(-fw[0] * cam.fx + fw[1] * cam.fy + fw[2] * cam.fz);
+    st.facing = fc >= 0 ? 1 : -1; st.faceX = -fw[0] * cam.rx + fw[2] * cam.rz; st.oblique = true;
+  }
   var zTop = -120, top = fvP(cam, 0, fvBase(zTop), zTop), yTop = top ? top.y : H * 0.3;
   var night = isNightVenue();                            // ★v8.10
   FV_FENCE_X = fvFenceX();
@@ -6947,6 +7032,9 @@ function renderFront(){
     var skyN = ctx.createLinearGradient(0, 0, 0, Math.max(40, yTop));
     skyN.addColorStop(0, '#05070b'); skyN.addColorStop(1, '#161b24');
     ctx.fillStyle = skyN; ctx.fillRect(-40, -40, W + 80, H + 80);
+  } else if (cam.side) {                                 // ★v8.34 斜めのカメラ：山は描かず、空だけ
+    var skyS = ctx.createLinearGradient(0, 0, 0, H); skyS.addColorStop(0, '#7fb0dc'); skyS.addColorStop(1, '#d6e7f5');
+    ctx.fillStyle = skyS; ctx.fillRect(-40, -40, W + 80, H + 80);
   } else {
   // 空
   var sky = ctx.createLinearGradient(0, 0, 0, Math.max(40, yTop));
@@ -6956,10 +7044,15 @@ function renderFront(){
   ctx.drawImage(sceneImg(false).ridge, -40, yTop + 2 - 150, W + 80, 150);
   }
   // 斜面（平面）。奥は霞ませる（ナイターは暗く沈ませる）
+  if (cam.side) {
+    var ep = fvSlopeEdge(cam); ctx.fillStyle = pal.flat;
+    if (ep.length) { ctx.beginPath(); ctx.moveTo(ep[0].x, H + 3000); ep.forEach(function(q){ ctx.lineTo(q.x, q.y); }); ctx.lineTo(ep[ep.length - 1].x, H + 3000); ctx.closePath(); ctx.fill(); }
+  } else {
   ctx.fillStyle = pal.flat; ctx.fillRect(-40, yTop, W + 80, H + 80);
   var sg = ctx.createLinearGradient(0, yTop, 0, yTop + 60);
   sg.addColorStop(0, night ? 'rgba(22,26,34,.9)' : 'rgba(190,210,230,.8)'); sg.addColorStop(1, night ? 'rgba(22,26,34,0)' : 'rgba(190,210,230,0)');
   ctx.fillStyle = sg; ctx.fillRect(-40, yTop, W + 80, 60);
+  }
   var dOf = function(xg, y, z){ var vx = -xg - cam.x, vy = y - cam.y, vz = z - cam.z; return vx * cam.fx + vy * cam.fy + vz * cam.fz; };
   var zNear = cam.z - 1.0, zEnd = G.finishD / FV.ppm, k;
   // コースの端（点線）
@@ -6972,15 +7065,17 @@ function renderFront(){
   ctx.setLineDash([]);
   // 奥から手前へ（カメラからの距離の大きい順）
   var items = [];
-  var zFarRow = REPLAY.view === 'frontB' ? -30 : Math.max(-30, st.zs - 120);
-  var rows = fvSnowRows(cam, zFarRow, cam.z - 0.5, dOf);   // ★v8.23 雪面の行（手前から奥へ）
+  var zFarRow = REPLAY.view === 'frontB' ? -30 : Math.max(-30, st.zs - (cam.side ? 60 : 120));
+  var rows = (cam.side ? fvSnowRowsSide : fvSnowRows)(cam, zFarRow, cam.z - 0.5, dOf);   // ★v8.23 雪面の行（手前から奥へ）
+  // ★v8.34 斜めのカメラ：カメラと選手の間に来る手前側の物（木・観客・ネット・フェンス・ボード）は描かない（選手をふさぐため）
+  var nearSide = function(x, z){ return cam.side && x * cam.side > 0 && z > st.zs - 26; };
   for (k = 0; k < FV.trees.length; k++) {
     var t = FV.trees[k], dt2 = dOf(t.x, fvBase(t.z), t.z);
-    if (dt2 > (REPLAY.view === 'frontA' ? 16 : 1) && dt2 < 500) items.push({ d: dt2, t: 1, o: t });   // 案A はカメラのすぐ横の木を描かない（画面をふさぐため）
+    if (dt2 > (cam.side ? 7 : REPLAY.view === 'frontA' ? 16 : 1) && !nearSide(t.x, t.z) && dt2 < 500) items.push({ d: dt2, t: 1, o: t });   // 案A はカメラのすぐ横の木を描かない（画面をふさぐため）
   }
-  for (k = 0; k < FV.crowd.length; k++) { var mn = FV.crowd[k], md = dOf(mn.x, fvBase(mn.z), mn.z); if (md > (REPLAY.view === 'frontA' ? 14 : 2)) items.push({ d: md, t: 9, o: mn }); }
+  for (k = 0; k < FV.crowd.length; k++) { var mn = FV.crowd[k], md = dOf(mn.x, fvBase(mn.z), mn.z); if (md > (cam.side ? 5 : REPLAY.view === 'frontA' ? 14 : 2) && !nearSide(mn.x, mn.z)) items.push({ d: md, t: 9, o: mn }); }
   for (var nz2 = -24; nz2 < zEnd + 9; nz2 += 3) for (var ns = night ? 1 : -1; ns <= 1; ns += 2) {
-    var nd = dOf(ns * (FV.courseHalf + 1.5), fvBase(nz2 + 1.5), nz2 + 1.5); if (nd > (REPLAY.view === 'frontA' ? 14 : 2)) items.push({ d: nd, t: 10, o: { sd: ns, z: nz2 } });
+    var nd = dOf(ns * (FV.courseHalf + 1.5), fvBase(nz2 + 1.5), nz2 + 1.5); if (nd > (cam.side ? 3 : REPLAY.view === 'frontA' ? 14 : 2) && !nearSide(ns, nz2)) items.push({ d: nd, t: 10, o: { sd: ns, z: nz2 } });
   }
   var gdsF = gateDs();                                 // ★v8.11 スタート〜フィニッシュの 11 本
   for (var gi = 0; gi < gdsF.length; gi++) {
@@ -6990,17 +7085,19 @@ function renderFront(){
   if (night) {   // ★v8.10 フェンス（3 m ごとの板）と照明（7 m ごと）
     for (var fz = -24; fz < zEnd + 18; fz += 3) {
       var fdd = dOf(FV_FENCE_X, fvBase(fz + 1.5), fz + 1.5);
-      if (fdd > 0.5) items.push({ d: fdd, t: 6, o: { z: fz } });
+      if (fdd > 0.5 && !nearSide(FV_FENCE_X, fz)) items.push({ d: fdd, t: 6, o: { z: fz } });
     }
     var bz = -9, bdd = dOf(0, fvBase(bz) + 1, bz);
     if (bdd > 0.5) items.push({ d: bdd, t: 8, o: { z: bz } });
     for (var lz = -21; lz < zEnd + 18; lz += 7) {
       var ldd = dOf(FV_FENCE_X, fvBase(lz) + 1.6, lz);
-      if (ldd > 0.5) items.push({ d: ldd - 0.01, t: 7, o: { z: lz } });
+      if (ldd > 0.5 && !nearSide(FV_FENCE_X, lz)) items.push({ d: ldd - 0.01, t: 7, o: { z: lz } });
     }
   }
   for (k = 0; k < G.airs.length; k++) if (G.airs[k]) {
     var az = G.airs[k].dLip / FV.ppm - 1.2, ad = dOf(0, fvBase(az), az);
+    var sdK = dOf(st.hip.xg, fvBase(st.zs + 1.0), st.zs + 1.0);
+    if (cam.side && st.zs * FV.ppm < G.airs[k].dLip) ad = G.fallAnim > 0.02 ? Math.max(ad, sdK + 0.05) : Math.min(ad, sdK - 0.05);   // ★v8.34 踏み切る前は台の向こう側にいる（低いカメラなので足元が台に隠れる）。転んだときは選手を台の手前に描いて見せる
     if (ad > 1) items.push({ d: ad, t: 3, o: G.airs[k] });
   }
   var fd = dOf(0, fvBase(zEnd), zEnd); if (fd > 1) items.push({ d: fd, t: 4 });
@@ -7014,8 +7111,8 @@ function renderFront(){
     if (it.t === 1) fvDrawTree(cam, it.o, night);
     else if (it.t === 9) fvDrawMan(cam, it.o, night);
     else if (it.t === 10) fvDrawNet(cam, it.o.sd, it.o.z);
-    else if (it.t === 2 && night) { fvDrawBoard(cam, it.o.z, -1); fvDrawBoard(cam, it.o.z, 1); }
-    else if (it.t === 2) { fvDrawGate(cam, -FV.courseHalf, it.o.z, it.o.col); fvDrawGate(cam, FV.courseHalf, it.o.z, it.o.col); }
+    else if (it.t === 2 && night) { if (!nearSide(-1, it.o.z)) fvDrawBoard(cam, it.o.z, -1); if (!nearSide(1, it.o.z)) fvDrawBoard(cam, it.o.z, 1); }
+    else if (it.t === 2) { if (!nearSide(-1, it.o.z)) fvDrawGate(cam, -FV.courseHalf, it.o.z, it.o.col); if (!nearSide(1, it.o.z)) fvDrawGate(cam, FV.courseHalf, it.o.z, it.o.col); }
     else if (it.t === 6) fvDrawFence(cam, it.o.z);
     else if (it.t === 7) fvDrawLamp(cam, it.o.z);
     else if (it.t === 8) fvDrawStartWall(cam, it.o.z);
