@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.37 -->
+<!-- MOGUL CHALLENGE v8.38 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -449,8 +449,10 @@
   #rotateOv b{color:#ffd54a;}
   #rotateIcon{font-size:44px;display:block;width:1.2em;margin:0 auto 10px;transform:rotate(90deg);animation:rotHint 1.6s ease-in-out infinite;}
   #trickNote{height:auto;min-height:12px;}   /* ★v8.17 技の説明が 2 行になると下の COURSE の行にかぶっていた */
+  /* ★v8.38 PC の横長の低い窓：9:16 のままだと幅が狭すぎて文字とボタンが切れるので、小さいスマホと同じ幅にする */
+  @media (orientation: landscape) and (max-height: 500px) and (pointer: fine){ #stage{width:320px;} }
   @keyframes rotHint{0%,30%{transform:rotate(90deg);}60%,100%{transform:rotate(0deg);}}
-  @media (orientation: landscape) and (max-height: 500px){ #rotateOv{display:flex;} }
+  @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse){ #rotateOv{display:flex;} }
   /* ★v8.17 自動リプレイ中は「タップでスキップ」 */
   #replaySkip{position:absolute;left:0;right:0;top:calc(max(120px, 17%) + 40px);z-index:3;display:none;text-align:center;pointer-events:none;
     font-size:12px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);}
@@ -5938,7 +5940,7 @@ if (window.ResizeObserver) {
 /* =========================================================================
    メインループ
    ========================================================================= */
-var ROT_MQ = window.matchMedia ? window.matchMedia('(orientation: landscape) and (max-height: 500px)') : null;   // ★v8.17
+var ROT_MQ = window.matchMedia ? window.matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)') : null;   // ★v8.17。★v8.38 指で触る端末だけ（PC の低い窓では出さない）
 function rotLocked(){ return !!(ROT_MQ && ROT_MQ.matches); }
 var FRAME_LAST = performance.now();   // ひとつ前のコマの時刻（リプレイを止めている時間を数える）
 function frame(now){
