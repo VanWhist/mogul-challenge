@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.34 -->
+<!-- MOGUL CHALLENGE v8.35 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -6616,10 +6616,10 @@ function fvSnowRowsSide(cam, zFar, zNear, dOf){
 }
 /* ★v8.34 斜めのカメラの斜面の形：コースの両側 24 m と上の端までを雪にして、その上は空にする（中継の、斜めに傾いた斜面） */
 function fvSlopeEdge(cam){
-  var X = 24, zT = cam.z - 110, p = [], add = function(x, z){ var q = fvP(cam, x, fvBase(z), z); if (q) p.push(q); }, k;
-  for (k = 0; k <= 40; k++) add(X, cam.z + 10 - (120 * k) / 40);
+  var X = 24, zT = isNightVenue() ? Math.max(cam.z - 110, FV_GATE.crest) : cam.z - 110, p = [], add = function(x, z){ var q = fvP(cam, x, fvBase(z), z); if (q) p.push(q); }, k;
+  for (k = 0; k <= 40; k++) add(X, cam.z + 10 - (cam.z + 10 - zT) * k / 40);
   for (k = 1; k < 12; k++) add(X - 2 * X * k / 12, zT);
-  for (k = 40; k >= 0; k--) add(-X, cam.z + 10 - (120 * k) / 40);
+  for (k = 40; k >= 0; k--) add(-X, cam.z + 10 - (cam.z + 10 - zT) * k / 40);
   return p;
 }
 /* 雪面を塗る小さな画像（画面の 1.5 倍までの細かさ） */
@@ -6780,15 +6780,55 @@ function fvDrawLamp(cam, z){
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, gr, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#fffdf2'; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
 }
-/* スタートの幕（動画の上の方に見える紺の看板と赤い板）。見た目だけ */
+/* ★v8.35 W杯のスタートゲート（中継の見え方に寄せる。見た目だけ）：角の丸い大きな幕が左右に 2 枚、間は空ける。下に赤と青の看板。
+   ロゴ・文字・大会名は入れない（白い帯と印は模様） */
+var FV_GATE = { z: -4, crest: -4.7, gap: 1.0, w: 7.6, h: 3.5, thick: 0.7, main: '#46288a', mainLo: '#331b69', side: '#25124f', red: '#d0283c', blue: '#2a78c8' };
 function fvDrawStartWall(cam, z){
-  var y = fvBase(z), a = fvP(cam, 9, y + 1.9, z), b = fvP(cam, -9, y, z);
-  if (!a || !b) return;
-  var x0 = Math.min(a.x, b.x), w = Math.abs(b.x - a.x), y0 = Math.min(a.y, b.y), hh = Math.abs(b.y - a.y);
-  ctx.fillStyle = '#1b2330'; ctx.fillRect(x0, y0, w, hh);
-  ctx.fillStyle = 'rgba(210,225,240,.55)'; ctx.fillRect(x0, y0 + hh * 0.30, w, Math.max(1, hh * 0.10));   // 看板の文字の帯
-  var r1 = fvP(cam, -1.6, y + 1.5, z), r2 = fvP(cam, -2.6, y, z);                                          // 赤い板
-  if (r1 && r2) { ctx.fillStyle = '#d23a2e'; ctx.fillRect(Math.min(r1.x, r2.x), Math.min(r1.y, r2.y), Math.abs(r2.x - r1.x), Math.abs(r2.y - r1.y)); }
+  var Q = FV_GATE, y0 = fvBase(z) - 0.15, P = function(x, h, zz){ return fvP(cam, x, y0 + h, zz === undefined ? z : zz); };
+  var poly = function(a, col){ var i; for (i = 0; i < a.length; i++) if (!a[i]) return; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(a[0].x, a[0].y); for (i = 1; i < a.length; i++) ctx.lineTo(a[i].x, a[i].y); ctx.closePath(); ctx.fill(); };
+  [-1, 1].forEach(function(sd){
+    var x0 = sd * Q.gap, x1 = sd * (Q.gap + Q.w), X = function(u){ return x0 + (x1 - x0) * u; };
+    var box = function(u0, u1, h0, h1, col){ poly([P(X(u0), h0), P(X(u1), h0), P(X(u1), h1), P(X(u0), h1)], col); };
+    // 厚み：カメラから見える側の端
+    var xe = (-cam.x - (x0 + x1) / 2) > 0 ? Math.max(x0, x1) : Math.min(x0, x1);
+    poly([P(xe, 0), P(xe, 0, z - Q.thick), P(xe, Q.h - 0.35, z - Q.thick), P(xe, Q.h - 0.35)], Q.side);
+    // 幕（上の角は丸い）
+    var a = [P(X(0), 0)], n = 6, rr = 0.55, k, t;
+    for (k = 0; k <= n; k++) { t = Math.PI / 2 * k / n; a.push(P(X(0) + sd * rr * (1 - Math.cos(t)), Q.h - rr + rr * Math.sin(t))); }
+    for (k = n; k >= 0; k--) { t = Math.PI / 2 * k / n; a.push(P(X(1) - sd * rr * (1 - Math.cos(t)), Q.h - rr + rr * Math.sin(t))); }
+    a.push(P(X(1), 0));
+    var top = P(X(0.5), Q.h), bot = P(X(0.5), 0); if (!top || !bot) return;
+    var g = ctx.createLinearGradient(0, top.y, 0, bot.y); g.addColorStop(0, Q.main); g.addColorStop(1, Q.mainLo);
+    poly(a, g);
+    // 上の白い帯（文字の代わりの模様）と、山形の印
+    [[0.10, 0.34, 2.86], [0.10, 0.26, 2.66], [0.66, 0.90, 2.86], [0.66, 0.82, 2.66]].forEach(function(b){ box(b[0], b[1], b[2], b[2] + 0.11, 'rgba(255,255,255,.80)'); });
+    poly([P(X(0.44), 1.75), P(X(0.50), 2.45), P(X(0.56), 1.75), P(X(0.50), 2.02)], 'rgba(255,255,255,.88)');
+    // 下の看板
+    [[0.05, 0.22, Q.blue], [0.28, 0.46, Q.red], [0.52, 0.70, Q.red], [0.76, 0.94, Q.blue]].forEach(function(b){
+      box(b[0], b[1], 0.55, 1.30, b[2]); box(b[0] + 0.035, b[1] - 0.035, 0.86, 1.00, 'rgba(255,255,255,.85)');
+    });
+  });
+  // 足元の暖かい照明
+  [-1, 1].forEach(function(sd){
+    var p = P(sd * (Q.gap + 0.1), 0.35, z + 0.2); if (!p) return;
+    var gr = 1.15 * p.s, g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, gr); g.addColorStop(0, 'rgba(255,232,176,.95)'); g.addColorStop(0.16, 'rgba(255,206,120,.42)'); g.addColorStop(1, 'rgba(255,190,100,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, gr, 0, Math.PI * 2); ctx.fill();
+  });
+  // 黒い服の係の人
+  [[-2.6, 0.7], [3.3, 0.9]].forEach(function(m){
+    var y = fvBase(z + m[1]), v = function(dx, h){ return { xg: m[0] + dx, y: y + h, z: z + m[1] }; };
+    fvLimb(cam, v(-0.10, 0.85), v(-0.11, 0.04), 0.20, 0.17, '#12151c', { capA: 1, capB: 1 }); fvLimb(cam, v(0.10, 0.85), v(0.11, 0.04), 0.20, 0.17, '#12151c', { capA: 1, capB: 1 });
+    fvLimb(cam, v(0, 1.36), v(0, 0.80), 0.46, 0.44, '#1b1f29', { capA: 1, capB: 1 });
+    fvLimb(cam, v(-0.24, 1.38), v(-0.20, 0.92), 0.15, 0.13, '#262b37', { capA: 1, capB: 1 }); fvLimb(cam, v(0.24, 1.38), v(0.20, 0.92), 0.15, 0.13, '#262b37', { capA: 1, capB: 1 });
+    fvDot(cam, v(0, 1.70), 0.125, '#d9ab88'); fvDot(cam, v(0, 1.76), 0.125, '#1b1f29');
+  });
+}
+/* ★v8.35 スタートのまわりの、のぼり旗（無地） */
+function fvDrawFlag(cam, f){
+  var y = fvBase(f.z), P = function(dx, h){ return fvP(cam, f.x + dx, y + h, f.z); }, a = [P(0, 0.9), P(0, 3.5), P(0.26, 3.9), P(0.62, 3.6), P(0.70, 2.4), P(0.62, 1.0)], i;
+  for (i = 0; i < a.length; i++) if (!a[i]) return;
+  fvLine(cam, { xg: f.x, y: y, z: f.z }, { xg: f.x, y: y + 3.6, z: f.z }, 0.05, '#c9ced8');
+  ctx.fillStyle = f.col; ctx.beginPath(); ctx.moveTo(a[0].x, a[0].y); ctx.lineTo(a[1].x, a[1].y); ctx.quadraticCurveTo(a[2].x, a[2].y, a[3].x, a[3].y); ctx.lineTo(a[4].x, a[4].y); ctx.lineTo(a[5].x, a[5].y); ctx.closePath(); ctx.fill();
 }
 /* 旗門の位置に立てるボード（コントロールゲート）。side = -1：フェンス側（選手から見て左）は赤、+1：反対側は青（★v8.27） */
 function fvDrawBoard(cam, z, side){
@@ -7023,8 +7063,7 @@ function renderFront(){
     var fw = st.fwd, fc = -(-fw[0] * cam.fx + fw[1] * cam.fy + fw[2] * cam.fz);
     st.facing = fc >= 0 ? 1 : -1; st.faceX = -fw[0] * cam.rx + fw[2] * cam.rz; st.oblique = true;
   }
-  var zTop = -120, top = fvP(cam, 0, fvBase(zTop), zTop), yTop = top ? top.y : H * 0.3;
-  var night = isNightVenue();                            // ★v8.10
+  var night = isNightVenue(), zTop = night ? FV_GATE.crest : -120, top = fvP(cam, 0, fvBase(zTop), zTop), yTop = top ? top.y : H * 0.3;   // ★v8.35 W杯はゲートのすぐ後ろがコースのてっぺん
   FV_FENCE_X = fvFenceX();
   var pal = night ? FV_SNOW_NIGHT : FV_SNOW_DAY;         // ★v8.23
   if (night) {
@@ -7065,10 +7104,12 @@ function renderFront(){
   ctx.setLineDash([]);
   // 奥から手前へ（カメラからの距離の大きい順）
   var items = [];
-  var zFarRow = REPLAY.view === 'frontB' ? -30 : Math.max(-30, st.zs - (cam.side ? 60 : 120));
+  var zBack = night ? FV_GATE.crest : -30;               // ★v8.35
+  var zFarRow = REPLAY.view === 'frontB' ? zBack : Math.max(zBack, st.zs - (cam.side ? 60 : 120));
   var rows = (cam.side ? fvSnowRowsSide : fvSnowRows)(cam, zFarRow, cam.z - 0.5, dOf);   // ★v8.23 雪面の行（手前から奥へ）
   // ★v8.34 斜めのカメラ：カメラと選手の間に来る手前側の物（木・観客・ネット・フェンス・ボード）は描かない（選手をふさぐため）
-  var nearSide = function(x, z){ return cam.side && x * cam.side > 0 && z > st.zs - 26; };
+  var nearSide = function(x, z){ if (night && z < FV_GATE.crest) return true;   // ★v8.35 てっぺんより奥の物は見えない
+    return cam.side && x * cam.side > 0 && z > st.zs - 26; };
   for (k = 0; k < FV.trees.length; k++) {
     var t = FV.trees[k], dt2 = dOf(t.x, fvBase(t.z), t.z);
     if (dt2 > (cam.side ? 7 : REPLAY.view === 'frontA' ? 16 : 1) && !nearSide(t.x, t.z) && dt2 < 500) items.push({ d: dt2, t: 1, o: t });   // 案A はカメラのすぐ横の木を描かない（画面をふさぐため）
@@ -7087,8 +7128,12 @@ function renderFront(){
       var fdd = dOf(FV_FENCE_X, fvBase(fz + 1.5), fz + 1.5);
       if (fdd > 0.5 && !nearSide(FV_FENCE_X, fz)) items.push({ d: fdd, t: 6, o: { z: fz } });
     }
-    var bz = -9, bdd = dOf(0, fvBase(bz) + 1, bz);
-    if (bdd > 0.5) items.push({ d: bdd, t: 8, o: { z: bz } });
+    for (var qz = -3, qn = 0; qz <= 25; qz += 4, qn++) for (var qs = -1; qs <= 1; qs += 2) {   // ★v8.35 のぼり旗
+      var qx = qs * (FV.courseHalf + 2.3), qd = dOf(qx, fvBase(qz), qz);
+      if (qd > 6 && !nearSide(qx, qz)) items.push({ d: qd, t: 11, o: { x: qx, z: qz, col: qn % 2 ? '#c42a46' : '#5a35a6' } });
+    }
+    var bz = FV_GATE.z, bdd = dOf(0, fvBase(bz) + 1, bz);
+    if (bdd > 0.5) items.push({ d: 1e6, t: 8, o: { z: bz } });   // ★v8.35 残りの物は全部ゲートより手前なので、いつも最初に描く
     for (var lz = -21; lz < zEnd + 18; lz += 7) {
       var ldd = dOf(FV_FENCE_X, fvBase(lz) + 1.6, lz);
       if (ldd > 0.5 && !nearSide(FV_FENCE_X, lz)) items.push({ d: ldd - 0.01, t: 7, o: { z: lz } });
@@ -7111,6 +7156,7 @@ function renderFront(){
     if (it.t === 1) fvDrawTree(cam, it.o, night);
     else if (it.t === 9) fvDrawMan(cam, it.o, night);
     else if (it.t === 10) fvDrawNet(cam, it.o.sd, it.o.z);
+    else if (it.t === 11) fvDrawFlag(cam, it.o);
     else if (it.t === 2 && night) { if (!nearSide(-1, it.o.z)) fvDrawBoard(cam, it.o.z, -1); if (!nearSide(1, it.o.z)) fvDrawBoard(cam, it.o.z, 1); }
     else if (it.t === 2) { if (!nearSide(-1, it.o.z)) fvDrawGate(cam, -FV.courseHalf, it.o.z, it.o.col); if (!nearSide(1, it.o.z)) fvDrawGate(cam, FV.courseHalf, it.o.z, it.o.col); }
     else if (it.t === 6) fvDrawFence(cam, it.o.z);
