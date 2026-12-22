@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.30 -->
+<!-- MOGUL CHALLENGE v8.31 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -1988,7 +1988,8 @@ function updateOneAir(a, dt){
   if (a.stage !== prev && (a.stage === 'approach' || a.stage === 'flight')) showJudge(null);
 
   // リップまでに入力が無ければ NO SET を確定させる（§17.3.2）
-  if (!a.setDone && d >= a.dLip) finalizeAirSet(a);
+  // 画面が一瞬止まった直後は待つ（リップより前に押したタップがあとから届くため。待つ時間は update の holdUntil）
+  if (!a.setDone && d >= a.dLip && G.lastMs >= (G.holdUntil || 0)) finalizeAirSet(a);
   if (a.setCenterT > 0) a.setCenterT = Math.max(0, a.setCenterT - dt);
 
   if (a.stage === 'flight') {
