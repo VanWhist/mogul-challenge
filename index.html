@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.38 -->
+<!-- MOGUL CHALLENGE v8.39 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -953,6 +953,8 @@ var CONFIG = {
   soundVolume: 0.16,
   /* ★v8.37 会場の音（§20.6）。crowd＝観客の人数の目安（重ねる声の数）と大きさ。free＝フリープレイ。チュートリアルと見本では鳴らさない */
   crowdOn: true,
+  windVol: 0.15,               // ★v8.39 滑走中の風の大きさ（0 で鳴らさない）
+  windDuck: { perfect: 0.30, good: 0.30, ok: 0.20, miss: 0.12, majorMiss: 0.12, whiff: 0.02, set: 0.25 },   // 判定音が鳴っている間の風の大きさ（1＝下げない）
   gateVol: 1.6,                // スタートの合図の声の大きさ
   crowd: { free: { n: 1, vol: 0.45 }, bkyu: { n: 1, vol: 0.45 }, akyu: { n: 2, vol: 0.6 }, zennihon: { n: 4, vol: 0.8 }, wc: { n: 7, vol: 1.0 } },
   // 判定音が鳴っている間の歓声の大きさ（1＝下げない）。音の高さが歓声と離れている判定ほど、下げ方を小さくして歓声が途切れないようにする
@@ -3544,6 +3546,7 @@ function soundUnlock(){
     }
     if (audioCtx.state !== 'running') { var rp = audioCtx.resume(); if (rp && rp.catch) rp.catch(function(){}); }   // ★v8.37 iOS は着信やロックのあと 'interrupted' になる
     crowdPrepare(); gatePrepare();                                      // ★v8.37
+    setTimeout(function(){ try { windPrepare(); } catch (e) { /* 風なしで続ける */ } }, 60);   // ★v8.39
   } catch (e) { audioCtx = null; }               // 音が出せなくてもゲームは続ける
 }
 
@@ -3731,8 +3734,9 @@ function crowdSize(){
   if (!CONFIG.crowdOn || !soundOn || !audioCtx || audioCtx.state !== 'running' || !CROWD.cheer || !G || G.tut || G.fromTutorial || SAMPLE.on) return null;
   return CONFIG.crowd[TOUR.applied ? TOUR.key : 'free'] || CONFIG.crowd.free;
 }
-/* 判定音の間だけ歓声を下げ、鳴り終わったら戻す */
+/* 判定音の間だけ歓声と風を下げ、鳴り終わったら戻す */
 function crowdDuck(kind){
+  windDuck(kind);                                          // ★v8.39
   if (!CROWD.bus || !CROWD.live.length) return;
   try {
     var g = CROWD.bus.gain, t = audioCtx.currentTime;
@@ -3819,7 +3823,60 @@ function gateCall(n){
   } catch (e) { /* 鳴らせなくても続ける */ }
 }
 
-document.addEventListener('visibilitychange', function(){ if (document.hidden) crowdStop(); });
+/* ★v8.39 滑走中の風（§20.6）。速いほど強く高く、エアの間はさらに強く。滑っている間だけ鳴らし、ゲームの状態は読むだけ */
+var WIND = { n: null, buf: null, at: 0, off: false };
+/* いまの風の強さ。鳴らさない場面は -1（リプレイ・見本・チュートリアルとその続き・案内で止めている間）。転倒で止まった間は小さく残す */
+function windLevel(){
+  if (WIND.off || !(CONFIG.windVol > 0) || !soundOn || !audioCtx || audioCtx.state !== 'running' || document.hidden) return -1;
+  if (!G || G.phase !== 'running' || G.tut || G.fromTutorial || REPLAY.active || SAMPLE.on || rotLocked()) return -1;
+  return clamp((G.speed * G.scrollFactor - 0.6) / 1.2, 0, 1);
+}
+/* 風の元になる 4 秒の雑音。滑り出しで引っかからないよう、最初のタップのあとに作っておく */
+function windPrepare(){
+  if (WIND.buf || !audioCtx || !(CONFIG.windVol > 0)) return;
+  var n = audioCtx.sampleRate * 4, b = audioCtx.createBuffer(1, n, audioCtx.sampleRate), d = b.getChannelData(0);
+  for (var i = 0, x = 839; i < n; i++) { x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff; d[i] = x / 0x3fffffff - 1; }   // 乱数は専用（歓声の並びも変えない）
+  WIND.buf = b;
+}
+function windStart(){
+  windPrepare();
+  var w = { src: audioCtx.createBufferSource(), bp: audioCtx.createBiquadFilter(), amp: audioCtx.createGain(), duck: audioCtx.createGain() };
+  w.src.buffer = WIND.buf; w.src.loop = true;
+  w.bp.type = 'bandpass'; w.bp.Q.value = 0.8; w.bp.frequency.value = 320;
+  w.amp.gain.value = 0;
+  w.src.connect(w.bp); w.bp.connect(w.amp); w.amp.connect(w.duck); w.duck.connect(audioCtx.destination);
+  w.src.start(); WIND.n = w;
+}
+/* 毎コマ呼ぶ。音の指示は 0.06 秒に 1 回だけ */
+function windStep(){
+  var k = windLevel();
+  if (k < 0 && !WIND.n) return;
+  try {
+    var t = audioCtx.currentTime, w = WIND.n;
+    if (k < 0) {                                           // 0.3 秒ほどで消して止める
+      w.amp.gain.cancelScheduledValues(t); w.amp.gain.setTargetAtTime(0, t, 0.08); w.src.stop(t + 0.5); WIND.n = null; return;
+    }
+    if (!w) { windStart(); w = WIND.n; WIND.at = -1; }
+    if (t - WIND.at < 0.06 && WIND.at >= 0) return;
+    WIND.at = t;
+    var a = G.airs[G.airs[0] && G.airs[0].result === null ? 0 : 1], fly = !!a && a.stage === 'flight' && a.result === null;
+    var gust = 1 + 0.16 * Math.sin(t * 1.9) + 0.10 * Math.sin(t * 4.3 + 1);      // 吹きむら
+    w.amp.gain.setTargetAtTime(CONFIG.soundVolume * CONFIG.windVol * (0.12 + 0.88 * Math.pow(k, 1.5)) * gust * (fly ? 1.5 : 1), t, 0.12);
+    w.bp.frequency.setTargetAtTime((300 + 480 * k) * (fly ? 1.25 : 1), t, 0.15);
+  } catch (e) {                                            // 鳴らせなくても続ける。鳴り残らないよう、このあとは風なしにする
+    try { WIND.n.src.stop(); } catch (e2) { /* もう止まっている */ }
+    WIND.n = null; WIND.off = true;
+  }
+}
+function windDuck(kind){
+  if (!WIND.n) return;
+  try {
+    var g = WIND.n.duck.gain, t = audioCtx.currentTime;
+    g.cancelScheduledValues(t); g.setTargetAtTime(CONFIG.windDuck[kind], t, 0.01); g.setTargetAtTime(1, t + 0.20, 0.08);
+  } catch (e) { /* 続ける */ }
+}
+
+document.addEventListener('visibilitychange', function(){ if (document.hidden) { crowdStop(); windStep(); } });
 
 window.playJudge = playJudge;
 window.carve = carve;
@@ -5945,6 +6002,7 @@ function rotLocked(){ return !!(ROT_MQ && ROT_MQ.matches); }
 var FRAME_LAST = performance.now();   // ひとつ前のコマの時刻（リプレイを止めている時間を数える）
 function frame(now){
   var gapMs = Math.max(0, now - FRAME_LAST); FRAME_LAST = now;
+  windStep();                                            // ★v8.39 滑走中の風
   // ★v8.17 横向きで「たてにしてね」を出している間は、滑走・カウントダウン・リプレイ・見本を進めない（時間も止める）
   if (rotLocked() && G) {
     if (REPLAY.active) { REPLAY.t0 += gapMs; if (REPLAY.endAt !== null) REPLAY.endAt += gapMs; if (REPLAY.autoAt) REPLAY.autoAt += gapMs; }   // 止めた分だけ開始時刻をずらす
