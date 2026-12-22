@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.40 -->
+<!-- MOGUL CHALLENGE v8.41 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -953,6 +953,7 @@ var CONFIG = {
   soundVolume: 0.16,
   /* ★v8.37 会場の音（§20.6）。crowd＝観客の人数の目安（重ねる声の数）と大きさ。free＝フリープレイ。チュートリアルと見本では鳴らさない */
   crowdOn: true,
+  bgmVol: 0.45,                // ★v8.41 メニューとリザルトの BGM の大きさ（0 で鳴らさない）
   murmurVol: 0.26,             // ★v8.40 リプレイ「テレビ」の観客のざわめきの大きさ（0 で鳴らさない）
   windVol: 0.15,               // ★v8.39 滑走中の風の大きさ（0 で鳴らさない）
   windDuck: { perfect: 0.30, good: 0.30, ok: 0.20, miss: 0.12, majorMiss: 0.12, whiff: 0.02, set: 0.25 },   // 判定音が鳴っている間の風の大きさ（1＝下げない）
@@ -3967,7 +3968,103 @@ function murmurDuck(kind){
   } catch (e) { /* 続ける */ }
 }
 
-document.addEventListener('visibilitychange', function(){ if (document.hidden) { crowdStop(); windStep(); murmurStep(); } });
+/* ★v8.41 メニューとリザルトの BGM。滑走・カウント・リプレイ・チュートリアルでは鳴らさない（判定音を邪魔しない）。G は読むだけ。
+   曲はこのゲームのために作ったもの。ch＝1 小節ごとの和音、mel＝8 分音符 8 個の旋律（音の高さは MIDI の番号、0 は休み） */
+var BGM_SONG = {
+  bpm: 124, beat: true, club: true,
+  ch:  [[45,60,64,67],[45,60,64,67],[41,57,60,64],[41,57,60,64],[38,57,60,65],[38,57,60,65],[40,56,62,64],[40,56,62,64],
+        [45,60,64,67],[45,60,64,67],[41,57,60,64],[43,59,62,65],[38,57,60,65],[41,57,60,64],[40,56,62,64],[40,56,62,64]],
+  mel: [[0,0,0,0,0,0,0,0],[0,0,76,0,79,0,0,81],[0,0,0,0,0,0,0,0],[0,0,76,0,72,0,0,69],[0,0,0,0,0,0,0,0],[0,0,74,0,77,0,0,76],[0,0,0,0,0,0,0,0],[80,0,0,83,0,0,80,0],
+        [81,0,0,84,0,81,0,0],[0,79,0,76,0,0,0,0],[81,0,0,84,0,81,0,0],[0,83,0,79,0,0,0,0],[77,0,0,81,0,77,0,0],[0,76,0,72,0,0,0,0],[71,0,74,0,76,0,80,0],[83,0,0,0,0,0,0,0]]
+};
+var BGM = { n: null, buf: null, job: null, off: false, els: ['startOverlay', 'tourOverlay', 'helpOverlay', 'rankOverlay', 'resultOverlay'].map(function(id){ return document.getElementById(id); }) };
+/* いま鳴らしてよい画面か */
+function bgmWanted(){
+  if (BGM.off || !(CONFIG.bgmVol > 0) || !soundOn || !audioCtx || audioCtx.state !== 'running' || document.hidden || !G || rotLocked()) return false;
+  if (SAMPLE.on) return true;                              // 最初の画面の見本
+  if (G.phase === 'running' || G.phase === 'countdown' || REPLAY.active) return false;
+  return BGM.els.some(function(e){ return e && !e.classList.contains('hidden'); });
+}
+/* 1 音 */
+function bgmNote(oc, midi, t, dur, vol, type, cut){
+  var o = oc.createOscillator(), f = oc.createBiquadFilter(), g = oc.createGain();
+  o.type = type; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+  f.type = 'lowpass'; f.frequency.value = cut;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.25 * dur, type === 'sawtooth' ? 0.3 : 0.012));
+  g.gain.setTargetAtTime(0, t + dur * 0.5, dur * 0.25);
+  o.connect(f); f.connect(g); g.connect(oc.destination); o.start(t); o.stop(t + dur * 1.9);
+}
+/* 8 分音符 1 つぶん（k＝曲の頭からの番号、t＝鳴らす時刻） */
+function bgmBeat(oc, k, t){
+  var S = BGM_SONG, q = 60 / S.bpm, b = k >> 3, i = k & 7, c = S.ch[b];
+  if (S.mel[b][i]) { bgmNote(oc, S.mel[b][i], t, q * 0.6, 0.12, 'square', 2200); bgmNote(oc, S.mel[b][i], t + q * 0.75, q * 0.4, 0.035, 'square', 1600); }      // 旋律と、こだま
+  if (i === 1 || i === 4 || (i === 7 && b % 2)) for (var h = 1; h < 4; h++) bgmNote(oc, c[h] + 12, t, q * 0.35, 0.07, 'square', 1500);                          // 短く切る和音
+  if (i !== 2 && i !== 5) bgmNote(oc, c[0] + (i === 3 || i === 7 ? 12 : 0), t, q * 0.45, 0.2, 'triangle', 900);                                                // 低音
+  if (i % 2) bgmHiss(oc, t, 0.05, 0.10, 7000);                                                                                                                 // 裏の刻み
+  if (i % 4 === 2) bgmHiss(oc, t, 0.11, 0.24, 1500);                                                                                                           // 手拍子
+  if (i % 2) return;
+  var o = oc.createOscillator(), g = oc.createGain();                                                                                                          // 四つ打ちの太鼓
+  o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.09);
+  g.gain.setValueAtTime(0.36, t); g.gain.setTargetAtTime(0, t + 0.03, 0.05);
+  o.connect(g); g.connect(oc.destination); o.start(t); o.stop(t + 0.35);
+}
+/* 短い雑音（刻み・手拍子） */
+function bgmHiss(oc, t, dur, vol, cut){
+  var n = Math.floor(oc.sampleRate * dur), b = oc.createBuffer(1, n, oc.sampleRate), d = b.getChannelData(0), s = oc.createBufferSource(), f = oc.createBiquadFilter(), g = oc.createGain();
+  for (var i = 0, x = 841; i < n; i++) { x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff; d[i] = x / 0x3fffffff - 1; }      // 乱数は専用
+  f.type = 'highpass'; f.frequency.value = cut; g.gain.setValueAtTime(vol, t); g.gain.setTargetAtTime(0, t + 0.005, dur * 0.25);
+  s.buffer = b; s.connect(f); f.connect(g); g.connect(oc.destination); s.start(t);
+}
+/* 曲を 1 回だけ作る。BGM を鳴らす画面にいる間だけ、1 コマに少しずつ進める（滑走中に重い処理をしない）。
+   4 小節ずつ、組み立て → 裏で書き出し → 曲に重ねる（まとめて書き出すより速い）。曲の終わりの余韻は頭に重ねて、切れ目のない輪にする */
+function bgmPrepare(){
+  var S = BGM_SONG, sr = 44100, beat = 30 / S.bpm, all = S.ch.length * 8, n = Math.round(all * beat * sr), J = BGM.job, fail = function(){ BGM.off = true; BGM.job = null; };
+  try {
+    if (!J) J = BGM.job = { oc: null, k: 0, raw: null, wait: false, out: audioCtx.createBuffer(1, n, sr), j: 0 };
+    if (J.wait) return;                                    // 書き出し中
+    var o = J.out.getChannelData(0), k0 = Math.floor((J.k - 1) / 32) * 32;
+    if (J.raw) {                                           // 書き出した分を重ねる
+      var at = Math.round(k0 * beat * sr), end = Math.min(J.raw.length, J.j + 200000);
+      for (; J.j < end; J.j++) o[(at + J.j) % n] += J.raw[J.j];
+      if (J.j < J.raw.length) return;
+      J.raw = null; J.j = 0;
+      if (J.k < all) return;
+      crowdNorm(o, 0.12); BGM.buf = J.out; BGM.job = null; return;
+    }
+    if (!J.oc) {
+      var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OC) { fail(); return; }
+      J.oc = new OC(1, Math.ceil((32 * beat + 3) * sr), sr); k0 = J.k;
+    }
+    var t0 = performance.now(), last = Math.min(all, k0 + 32);      // 1 コマに 4 ミリ秒ほどまで（コマ数の少ない遅い端末でも待たせない）
+    do { bgmBeat(J.oc, J.k, (J.k - k0) * beat); J.k++; } while (J.k < last && performance.now() - t0 < 4);
+    if (J.k < last) return;
+    var oc = J.oc; J.oc = null; J.wait = true;
+    oc.oncomplete = function(e){ J.raw = e.renderedBuffer.getChannelData(0); J.wait = false; };
+    var pr = oc.startRendering(); if (pr && pr.catch) pr.catch(fail);
+  } catch (e) { fail(); }                                  // BGM なしで続ける
+}
+/* 毎コマ呼ぶ */
+function bgmStep(){
+  var on = bgmWanted(), w = BGM.n;
+  if (on === !!w) return;
+  if (on && !BGM.buf) { bgmPrepare(); return; }
+  try {
+    var t = audioCtx.currentTime;
+    if (!on) {                                             // 0.3 秒ほどで消して止める
+      BGM.n = null; w.g.gain.cancelScheduledValues(t); w.g.gain.setTargetAtTime(0, t, 0.08); w.src.stop(t + 0.5); return;
+    }
+    w = { src: audioCtx.createBufferSource(), g: audioCtx.createGain() };
+    w.src.buffer = BGM.buf; w.src.loop = true;
+    w.g.gain.setValueAtTime(0, t); w.g.gain.setTargetAtTime(CONFIG.soundVolume * CONFIG.bgmVol, t + 0.1, 0.4);
+    w.src.connect(w.g); w.g.connect(audioCtx.destination); w.src.start(t); BGM.n = w;
+  } catch (e) {                                            // 鳴らせなくても続ける。このあとは BGM なしにする
+    try { w.src.stop(); } catch (e2) { /* まだ鳴っていない */ }
+    BGM.n = null; BGM.off = true;
+  }
+}
+document.addEventListener('click', function(){ if (!audioCtx || audioCtx.state !== 'running') soundUnlock(); }, true);      // どこを押しても音を起こす（iOS は指を離したときでないと起きないことがある）
+
+document.addEventListener('visibilitychange', function(){ if (document.hidden) { crowdStop(); windStep(); murmurStep(); bgmStep(); } });
 
 window.playJudge = playJudge;
 window.carve = carve;
@@ -6095,6 +6192,7 @@ function frame(now){
   var gapMs = Math.max(0, now - FRAME_LAST); FRAME_LAST = now;
   windStep();                                            // ★v8.39 滑走中の風
   murmurStep();                                          // ★v8.40 リプレイのざわめき
+  bgmStep();                                             // ★v8.41 メニューとリザルトの BGM
   // ★v8.17 横向きで「たてにしてね」を出している間は、滑走・カウントダウン・リプレイ・見本を進めない（時間も止める）
   if (rotLocked() && G) {
     if (REPLAY.active) { REPLAY.t0 += gapMs; if (REPLAY.endAt !== null) REPLAY.endAt += gapMs; if (REPLAY.autoAt) REPLAY.autoAt += gapMs; }   // 止めた分だけ開始時刻をずらす
