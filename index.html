@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.26 -->
+<!-- MOGUL CHALLENGE v8.27 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -6652,13 +6652,13 @@ function fvDrawStartWall(cam, z){
   var r1 = fvP(cam, -1.6, y + 1.5, z), r2 = fvP(cam, -2.6, y, z);                                          // 赤い板
   if (r1 && r2) { ctx.fillStyle = '#d23a2e'; ctx.fillRect(Math.min(r1.x, r2.x), Math.min(r1.y, r2.y), Math.abs(r2.x - r1.x), Math.abs(r2.y - r1.y)); }
 }
-/* 赤いボード（動画のコース脇の赤い板。旗門の位置、フェンス側に立てる） */
-function fvDrawBoard(cam, z){
-  var x = FV_FENCE_X + 0.55, y = fvBase(z);
+/* 旗門の位置に立てるボード（コントロールゲート）。side = -1：フェンス側（選手から見て左）は赤、+1：反対側は青（★v8.27） */
+function fvDrawBoard(cam, z, side){
+  var x = side * (Math.abs(FV_FENCE_X) - 0.55), y = fvBase(z);
   var a = fvP(cam, x - 0.45, y + 1.25, z), b = fvP(cam, x + 0.45, y, z);
   if (!a || !b) return;
   var x0 = Math.min(a.x, b.x), w = Math.abs(b.x - a.x), y0 = Math.min(a.y, b.y), hh = Math.abs(b.y - a.y);
-  ctx.fillStyle = '#d23a2e'; ctx.fillRect(x0, y0, w, hh);
+  ctx.fillStyle = side < 0 ? '#d23a2e' : CONFIG.gateColorBlue; ctx.fillRect(x0, y0, w, hh);
   ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(x0, y0 + hh * 0.86, w, hh * 0.14);
   if (w > 6) {   // 白い紋（丸）
     ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = Math.max(0.8, w * 0.05);
@@ -6953,7 +6953,7 @@ function renderFront(){
     if (it.t === 1) fvDrawTree(cam, it.o, night);
     else if (it.t === 9) fvDrawMan(cam, it.o, night);
     else if (it.t === 10) fvDrawNet(cam, it.o.sd, it.o.z);
-    else if (it.t === 2 && night) fvDrawBoard(cam, it.o.z);
+    else if (it.t === 2 && night) { fvDrawBoard(cam, it.o.z, -1); fvDrawBoard(cam, it.o.z, 1); }
     else if (it.t === 2) { fvDrawGate(cam, -FV.courseHalf, it.o.z, it.o.col); fvDrawGate(cam, FV.courseHalf, it.o.z, it.o.col); }
     else if (it.t === 6) fvDrawFence(cam, it.o.z);
     else if (it.t === 7) fvDrawLamp(cam, it.o.z);
