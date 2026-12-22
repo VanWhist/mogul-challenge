@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.27 -->
+<!-- MOGUL CHALLENGE v8.28 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -1268,20 +1268,14 @@ var CONFIG = {
   gatePanelH:            14,    // ゲート旗の高さ(px)
   gateColorRed:   '#d8382c',    // 赤ゲート
   gateColorBlue:  '#1f6fd0',    // 青ゲート
-  mogulRadiusX:          40,    // コブの見た目の半径X(px)
-  mogulRadiusY:          21,    // コブの接地面の半径Y(px)
-  mogulLift:             0.45,  // 稜線を接地点より持ち上げる量（半径Yに対する比率）
-  mogulTrough:           1.45,  // 周囲のくぼみの広さ（半径Xに対する比率）
-  mogulPeak:             1.09,  // 稜線の尖り（半径Yに対する比率）。1.0で楕円、大きいほど尖る
+  mogulRadiusX:          40,    // 判定の光の輪の半径X(px)
+  mogulRadiusY:          28,    // 判定の光の輪の半径Y(px)
   fieldPitch:            224,   // 同じ行にコブが立つ列の間隔(px)＝横間隔の2倍
-  fieldColumns:          2,     // 判定ラインの外側に並べる列数（左右それぞれ）
-  fieldHalfWidth:        170,   // コブを置く範囲の半幅。ゲートに重ならないよう境界より内側にする
-  /* ★v7.8 飾りのコブは判定するコブと同じ高さに、反対側の外寄りに 1 つ並ぶ（ダイヤ状の並び）。
-     0.88 / 0.50 では判定するコブと見分けにくく、反対側を押して MAJOR MISS になりやすかった。
-     小さく・薄くして、判定する 2 列だけが浮き上がるようにする（城さん決定 2026-09-26「案 A」） */
-  decoScale:             0.72,  // 判定しないコブの大きさ（判定コブに対する比率）
-  decoFade:              0.30,  // 判定しないコブの陰影の強さ（0〜1。判定するコブは 1）
-  decoAlpha:             0.55,  // 判定しないコブ全体の濃さ（0〜1）
+  /* ★v8.28 雪面の形（drawMogulSurface）。判定しない並びのコブは、反対側を押して MAJOR MISS にならないよう低くする
+     （城さん決定 2026-09-26「案 A」の考え方。低さは 2026-12-22 に試作で滑って選んだ値） */
+  surfHeightM:           0.50,  // 溝の底から山の高さ(m)
+  surfTilt:              0.80,  // 高さを画面の上向きにずらす割合
+  surfSide:              0.72,  // 判定しないコブの高さ（判定するコブに対する比率）
   speckleGap:            26,    // 雪面の粒の間隔(px)。速度感の手がかり
   playerPopTime:         0.22,  // PERFECT 時の選手の拡大演出(秒)
   swayMiss:              20,    // MISS 時に選手が振られる量(px)
@@ -1457,15 +1451,6 @@ var invariantIssues = [];
    ユーティリティ
    ========================================================================= */
 function clamp(v, lo, hi){ return v < lo ? lo : (v > hi ? hi : v); }
-
-// 2色の中間色。t=1 で b、t=0 で a
-function mixHex(a, b, t){
-  var pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
-  var r = Math.round((pa >> 16) + (((pb >> 16) - (pa >> 16)) * t));
-  var g = Math.round(((pa >> 8) & 255) + ((((pb >> 8) & 255) - ((pa >> 8) & 255)) * t));
-  var bl = Math.round((pa & 255) + (((pb & 255) - (pa & 255)) * t));
-  return 'rgb(' + r + ',' + g + ',' + bl + ')';
-}
 
 // mulberry32: courseSeed 固定の疑似乱数（§7.2.1）。Math.random() は使わない
 function makeRng(seed){
@@ -4569,6 +4554,8 @@ function render(){
     ctx.fillRect(wx, wy, 1.6 * s, 1.6 * s);
   }
 
+  drawMogulSurface(cx, judgeY, nightT);               // コブの雪面。エアの表示・旗門・板の跡・判定の光はこの上に描く
+
   // エア区間（§7.3。STEP 3 ではコブを置かない空白区間。ジャンプは作らない）
   for (var az = 0; az < G.airZones.length; az++) drawAirZone(G.airZones[az], cx, judgeY);
 
@@ -4607,9 +4594,7 @@ function render(){
   }
 
   drawLiveTracks(cx, judgeY);
-
-  // コブ（奥＝配列後方から描く）
-  for (var i = G.moguls.length - 1; i >= 0; i--) drawMogul(G.moguls[i], cx, judgeY);
+  for (var i = G.moguls.length - 1; i >= 0; i--) drawMogulFlash(G.moguls[i], cx, judgeY);
 
   // TURN JUDGE LINE（§5.1）
   ctx.strokeStyle = 'rgba(20,70,120,.55)';
@@ -4882,118 +4867,118 @@ function drawBand(judgeY, ratio, color){
   ctx.fillRect(0, judgeY - h, view.W, h * 2);
 }
 
-/* コブ1つ分の形。k=1 が判定対象のコブ、k<1 は判定しない「並びのコブ」 */
-/* コブの輪郭：下半分は楕円、上は稜線に向かって尖らせる（写真のコブは丸いドームではない） */
-function bumpPath(x, cy, RX, RY){
-  var pk = RY * CONFIG.mogulPeak;
-  ctx.beginPath();
-  ctx.moveTo(x - RX, cy);
-  ctx.bezierCurveTo(x - RX * 0.74, cy - pk * 0.62,
-                    x - RX * 0.34, cy - pk * 0.98,
-                    x - RX * 0.02, cy - pk);
-  ctx.bezierCurveTo(x + RX * 0.32, cy - pk * 0.96,
-                    x + RX * 0.76, cy - pk * 0.56,
-                    x + RX,        cy);
-  ctx.ellipse(x, cy, RX, RY, 0, 0, Math.PI);
-  ctx.closePath();
+/* ★v8.28 滑走中の雪面。ルカの実測（2026-12-09 3番レーン・28 個のコブの平均）の形を、コースの幅いっぱいに並べる（城さん「案B」）。
+   見た目だけ。コブの位置は G.moguls のまま、いちばん高い所がちょうど判定の位置（m.d）に来る。
+   コースを縦 512px ずつの画像に分けて先に描き、毎コマは横帯に切って貼る（横帯ごとに疑似奥行きで幅を変える） */
+var SURF = { res: 1.5, len: 512, margin: 16, halfW: 210, chunk: {}, key: '', night: false };
+/* 高さ(m) = 左のコブの列 surfAcross(x,左)・surfAlong(d,左) ＋ 右の列。x と d に分けておくと計算が軽い */
+function surfAlong(d, side){                 // 斜面方向の形。手前（登り側）が急で、向こう側がなだらか
+  var h = 0, L = G.moguls;
+  for (var i = 0; i < L.length; i++) {
+    if (L[i].side !== side || Math.abs(L[i].d - d) > 130) continue;
+    var z = (d - L[i].d) / CONFIG.pxPerMeter, s = z < 0 ? 0.98 : 1.22;
+    h += 0.72 * Math.exp(-z * z / (s * s)) + 0.28 * Math.exp(-Math.abs(z) * 1.9);
+  }
+  return h * CONFIG.surfHeightM;
+}
+function surfAcross(x, side){                // 横方向の形。k≠0 は判定しない並びのコブ
+  var h = 0;
+  for (var k = -1; k <= 1; k++) {
+    var dx = (x - side * CONFIG.mogulOffsetX - k * CONFIG.fieldPitch) / 55;
+    h += (k ? CONFIG.surfSide : 1) * Math.exp(-dx * dx);
+  }
+  return h;
+}
+/* n 枚目（d が n*512 〜 (n+1)*512）の画像の用意。上が斜面の下。下に margin だけ余分に描く（横帯が画像の境目をまたぐ分）。
+   描くのは surfWork で、左の列から少しずつ進める（一度に描くと、弱い端末で画面が一瞬止まるため） */
+function surfChunk(n){
+  var R = SURF.res, W = Math.round(SURF.halfW * 2 * R), H = (SURF.len + SURF.margin) * R, pad = 40 * R, N = H + pad * 2;
+  var c = document.createElement('canvas'); c.width = W; c.height = H;
+  var q = c.getContext('2d'), L = G.moguls, top = (n + 1) * SURF.len, i, j;
+  var t = { c: c, q: q, im: q.createImageData(W, H), W: W, H: H, N: N, pad: pad, col: 0, done: false, seed: n + 1,
+            near: new Float32Array(N), PL: new Float32Array(N), PR: new Float32Array(N), h: new Float32Array(N), hn: new Float32Array(N) };
+  for (j = 0; j < N; j++) {
+    var d = top + (pad - j) / R, gap = 1e9;
+    for (i = 0; i < L.length; i++) gap = Math.min(gap, Math.abs(L[i].d - d));
+    t.near[j] = clamp((150 - gap) / 70, 0, 1);                     // コブから離れた所（エア・スタート・ゴール）は元の雪面のまま
+    t.PL[j] = surfAlong(d, SIDE_LEFT); t.PR[j] = surfAlong(d, SIDE_RIGHT);
+  }
+  surfColumn(t, -SURF.halfW, t.h);
+  return t;
+}
+function surfColumn(t, x, out){ var l = surfAcross(x, SIDE_LEFT), r = surfAcross(x, SIDE_RIGHT); for (var j = 0; j < t.N; j++) out[j] = l * t.PL[j] + r * t.PR[j]; }
+/* 画像 t を ms ミリ秒だけ描き進める（ms = Infinity なら描き切る） */
+function surfWork(t, ms){
+  var R = SURF.res, W = t.W, H = t.H, N = t.N, pad = t.pad, a = t.im.data, until = performance.now() + ms;
+  var K = CONFIG.pxPerMeter * CONFIG.surfTilt * R, peak = CONFIG.surfHeightM * K;
+  var C = SURF.night ? [148, 157, 172, 107, 97, 78] : [150, 176, 204, 104, 77, 47];   // 影の色と、光までの幅。夜はまわりの雪の色に合わせる
+  for (; t.col < W; t.col++) {
+    if ((t.col & 7) === 7 && performance.now() > until) return;
+    var i = t.col, h = t.h, hn = t.hn, x = -SURF.halfW + i / R, edge = clamp((SURF.halfW - Math.abs(x)) / 45, 0, 1) * 255;
+    surfColumn(t, x + 1 / R, hn);
+    for (var j = 1; j < N; j++) {
+      // 左上からの光。47 は横方向の 1 m あたりの px（左右のコブの間隔 2.4 m = 112px）
+      var gx = (hn[j] - h[j]) * R * 47, gd = (h[j - 1] - h[j]) * R * CONFIG.pxPerMeter;
+      var lit = (0.52 * gx - 0.50 * gd + 0.69) / Math.sqrt(1 + gx * gx + gd * gd) / 0.69;
+      var v = clamp(clamp((lit - 0.35) / 0.95, 0, 1) - 0.13 * clamp(1 - h[j] / (CONFIG.surfHeightM * 0.55), 0, 1), 0, 1);   // 低い所（溝）は少し暗く
+      v = clamp(v + 0.05, 0, 1); v = v * v * (3 - 2 * v) * 0.6 + v * 0.4;
+      t.seed = t.seed * 48271 % 2147483647;                        // 雪のざらつき（ゲームの乱数は使わない）
+      var nz = (t.seed / 2147483647 - 0.5) * 5, r = C[0] + C[3] * v + nz, g = C[1] + C[4] * v + nz, b = C[2] + C[5] * v + nz, al = t.near[j] * edge;
+      // 高さの分だけ上へずらして描く（奥から手前へ上書き）。頂上が判定の位置に来るよう、全体を頂上の分だけ下げる
+      var y0 = Math.round(j - pad - h[j] * K + peak), y1 = Math.round(j - pad - (j + 1 < N ? h[j + 1] : h[j]) * K + 1 + peak);
+      for (var y = Math.max(0, y0), ye = Math.min(H - 1, Math.max(y0, y1)); y <= ye; y++) { var o = (y * W + i) * 4; a[o] = r; a[o + 1] = g; a[o + 2] = b; a[o + 3] = al; }
+    }
+    t.h = hn; t.hn = h;
+  }
+  t.q.putImageData(t.im, 0, 0); t.done = true;
+  t.im = t.near = t.PL = t.PR = t.h = t.hn = null;
+}
+function drawMogulSurface(cx, judgeY, night){
+  // コブの並びが変わったときだけ作り直す（リプレイ中は G が別の物に替わるので、並びで見分ける）
+  var L = G.moguls, sum = 0, n;
+  for (n = 0; n < L.length; n++) sum += L[n].d * (n + 1) * (L[n].side === SIDE_RIGHT ? 1.01 : 1);
+  var key = L.length + ':' + sum + (night ? 'n' : ''); if (SURF.key !== key) { 
+    for (n in SURF.chunk) SURF.chunk[n].c.width = SURF.chunk[n].c.height = 0;   // 古い画像のメモリをすぐ返す
+    SURF.key = key; SURF.night = night; SURF.chunk = {};
+  }
+  // 端末の画素にそろえた横帯で貼る（帯の重なりや隙間で筋が出ないように）
+  var k = view.scale * view.dpr, st = Math.max(4, Math.min(Math.round(10 * k), Math.floor(SURF.margin * k))), Hd = Math.ceil(view.H * k), last = Math.ceil(G.finishD / SURF.len), hi = 0;
+  var over = (G.shakeX > 0.05 || G.shakeY > 0.05) ? 1 / k : 0;   // 画面が揺れている間は端数がずれるので、帯を 1 画素だけ重ねて隙間を防ぐ
+  for (var yd = 0; yd < Hd; yd += st) {
+    var y = yd / k, step = st / k, d = G.playerD + judgeY - y; n = Math.ceil(d / SURF.len) - 1;
+    if (n < 0 || n > last) continue;
+    var t = SURF.chunk[n] || (SURF.chunk[n] = surfChunk(n)), sc = persp(y); hi = Math.max(hi, n);
+    if (!t.done) surfWork(t, Infinity);
+    ctx.drawImage(t.c, 0, ((n + 1) * SURF.len - d) * SURF.res, t.c.width, (step + over) * SURF.res, cx - SURF.halfW * sc, y, SURF.halfW * 2 * sc, step + over);
+  }
+  // 先の画像を少しずつ描いておく。滑走中は 1 コマ 4ms まで、スタート前は 12ms まで（カウントダウンの間に終わる）
+  for (n = hi + 1; n <= last; n++) {
+    if (SURF.chunk[n] && SURF.chunk[n].done) continue;
+    surfWork(SURF.chunk[n] || (SURF.chunk[n] = surfChunk(n)), G.phase === 'running' ? 4 : 12); break;
+  }
 }
 
-function drawBumpShape(x, y, sc, size, fade){
-  var rx = CONFIG.mogulRadiusX * sc * size;
-  var ry = CONFIG.mogulRadiusY * sc * size;
-
-  // コブは「地面に置かれた円盤」ではなく「雪面の隆起」。
-  // 接地点(y)より稜線を持ち上げ、周囲にくぼみを作ることで地形として見せる。
-  var lift = ry * CONFIG.mogulLift;
-  var cy   = y - lift;                 // 見えている盛り上がりの中心
-  var RX   = rx;
-  var RY    = ry + lift * 0.78;
-
-  // 1. 周囲のくぼみ（谷）。落ち影ではなく、雪面がへこんでいる表現
-  var tr = ctx.createRadialGradient(x, y + ry * 0.3, RX * 0.5, x, y + ry * 0.3, RX * CONFIG.mogulTrough);
-  tr.addColorStop(0,    'rgba(116,152,188,' + (0.30 * fade).toFixed(3) + ')');
-  tr.addColorStop(0.45, 'rgba(116,152,188,' + (0.17 * fade).toFixed(3) + ')');
-  tr.addColorStop(1,    'rgba(116,152,188,0)');
-  ctx.fillStyle = tr;
-  ctx.beginPath();
-  ctx.ellipse(x, y + ry * 0.3, RX * CONFIG.mogulTrough, RY * 1.0, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 2. 隆起本体。左上から光。縁は輪郭線ではなく色で落とす（線を引くと皿に見える）
-  var g = ctx.createRadialGradient(x - RX * 0.30, cy - RY * 0.52, RY * 0.10,
-                                   x,             cy,             RX * 1.04);
-  g.addColorStop(0,    '#ffffff');
-  g.addColorStop(0.40, '#f5fafe');
-  g.addColorStop(0.74, mixHex('#f2f7fc', '#dae7f2', fade));
-  g.addColorStop(1,    mixHex('#e7eff7', '#b4cce1', fade));
-  ctx.fillStyle = g;
-  bumpPath(x, cy, RX, RY);
-  ctx.fill();
-
-  // 3. 稜線に乗る光。硬い面にすると折り紙のように見えるので、ぼかした光にする
-  var pk = RY * CONFIG.mogulPeak;
-  var hy = cy - pk * 0.42;
-  var hg = ctx.createRadialGradient(x - RX * 0.12, hy - RY * 0.10, RY * 0.05,
-                                    x - RX * 0.06, hy,             RX * 0.58);
-  hg.addColorStop(0,   'rgba(255,255,255,' + (0.80 * (0.45 + 0.55 * fade)).toFixed(3) + ')');
-  hg.addColorStop(0.55,'rgba(255,255,255,' + (0.34 * (0.45 + 0.55 * fade)).toFixed(3) + ')');
-  hg.addColorStop(1,   'rgba(255,255,255,0)');
-  ctx.fillStyle = hg;
-  ctx.beginPath();
-  ctx.ellipse(x - RX * 0.06, hy, RX * 0.58, RY * 0.62, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 4. 下端の照り返し（谷の雪から返る光）。これが無いと下側が沈んで皿に見える
-  ctx.fillStyle = 'rgba(255,255,255,0.14)';
-  ctx.beginPath();
-  ctx.ellipse(x, cy + RY * 0.76, RX * 0.64, RY * 0.11, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-}
-
-function drawMogul(m, cx, judgeY){
-  /* ★v8.21 見えている盛り上がりの中心（cy）を判定の位置（m.d）に置く。
-     v8.20 までは接地点を m.d に置いていたので、中心が約 9px 上に見え、
-     見た目どおりに押すと遅れ扱いになっていた（W杯の PERFECT は ±4px）。判定の式と窓は変えていない */
+/* コブの判定結果の光。コブの絵は drawMogulSurface */
+function drawMogulFlash(m, cx, judgeY){
+  if (!m.judged || !m.result) return;
   var cy = judgeY - (m.d - G.playerD);
   if (cy < -60 || cy > view.H + 60) return;
   var sc = persp(cy);
-  var y  = cy + CONFIG.mogulRadiusY * sc * CONFIG.mogulLift;   // 接地点（盛り上がりの中心より下）
   var x  = cx + m.side * CONFIG.mogulOffsetX * sc;
   var RX = CONFIG.mogulRadiusX * sc;
-  var RY = CONFIG.mogulRadiusY * sc + CONFIG.mogulRadiusY * sc * CONFIG.mogulLift * 0.78;
+  var RY = CONFIG.mogulRadiusY * sc;
 
-  // 判定しない並びのコブ。実際のモーグルコースはコース幅いっぱいがコブなので、
-  // これが無いと「白い帯にコブが点々と置かれている」ようにしか見えない。
-  // 奇数列は半行ずらしてダイヤ状に並べる（実際のコースと同じ並び）。
-  // 隣の列（±mogulOffsetX）は、他の行の判定コブが既に埋めている。
-  // ここで足すのは、そのさらに外側の列（fieldPitch ごと）。結果としてダイヤ状に並ぶ。
-  for (var k = -CONFIG.fieldColumns; k <= CONFIG.fieldColumns; k++) {
-    if (k === 0) continue;
-    var wx = m.side * CONFIG.mogulOffsetX + k * CONFIG.fieldPitch;
-    if (Math.abs(wx) > CONFIG.fieldHalfWidth) continue;
-    ctx.save();
-    ctx.globalAlpha = CONFIG.decoAlpha;
-    drawBumpShape(cx + wx * sc, y, sc, CONFIG.decoScale, CONFIG.decoFade);
-    ctx.restore();
-  }
-
-  drawBumpShape(x, y, sc, 1, 1);
-
-  // 判定結果の残光
-  if (m.judged && m.result) {
-    var age = G.time - m.judgedAt;
-    var life = 0.5;
-    if (age < life) {
-      var a = 1 - age / life;
-      var col = { perfect:'15,138,95', good:'22,103,200', ok:'170,140,20',
-                  miss:'192,57,43', majorMiss:'142,27,16' }[m.result];
-      ctx.strokeStyle = 'rgba(' + col + ',' + (a * 0.9).toFixed(3) + ')';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(x, cy, RX * (1 + (1 - a) * 0.32), RY * (1 + (1 - a) * 0.32), 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+  var age = G.time - m.judgedAt;
+  var life = 0.5;
+  if (age < life) {
+    var a = 1 - age / life;
+    var col = { perfect:'15,138,95', good:'22,103,200', ok:'170,140,20',
+                miss:'192,57,43', majorMiss:'142,27,16' }[m.result];
+    ctx.strokeStyle = 'rgba(' + col + ',' + (a * 0.9).toFixed(3) + ')';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(x, cy, RX * (1 + (1 - a) * 0.32), RY * (1 + (1 - a) * 0.32), 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
 }
 /* ---- ★v8.24 滑走中の雪（見た目だけ。判定・採点・記録には触れない） ---- */
@@ -5009,7 +4994,7 @@ function liveFootAt(d){
   var T = LIVE_TRAIL; for (var i = T.length - 1; i > 0; i--) if (T[i - 1].d <= d) { var u = clamp((d - T[i - 1].d) / (T[i].d - T[i - 1].d || 1), 0, 1); return T[i - 1].x + (T[i].x - T[i - 1].x) * u; }
   return T.length ? T[T.length - 1].x : 0;
 }
-/* 2 本の板の跡（コブより先に描く＝コブの絵は変わらない）。コースは上から下へ流れる＝通った所は選手より下 */
+/* 2 本の板の跡（コブの雪面の上に描く）。コースは上から下へ流れる＝通った所は選手より下 */
 function drawLiveTracks(cx, judgeY){
   liveTrailPush();
   var T = LIVE_TRAIL, night = isNightVenue(), LEN = 420, g = CONFIG.skiGap;
