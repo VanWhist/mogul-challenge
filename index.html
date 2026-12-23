@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.41 -->
+<!-- MOGUL CHALLENGE v8.42 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -5548,6 +5548,161 @@ function drawLiveSnow(cx, judgeY){
     ctx.globalAlpha = 1;
   }
 }
+/* ★v8.42 立体の選手（描くだけ。判定・採点・記録・姿勢の計算には触れない）
+   関節の位置（画面の座標＋奥行き、m）を受け取り、丸みと陰影のある体を WebGL で小さな画像に描いて、元の画面に貼る。
+   WebGL が使えない端末では SK3.ok() が false になり、v8.41 までの描き方で描く（構えは新しいまま） */
+var SK3 = (function(){
+  var N = 19, cv = null, gl = null, U = {}, state = 0, J = new Float32Array(N * 3);   // 0 頭 1・2 肩 3・4 ひじ 5・6 手 7・8 腰 9・10 膝 11・12 足首 13〜16 板（左 先・後、右 先・後）17 顔の向き 18 予備
+  var FS = [
+  'precision highp float;uniform vec3 J[19];uniform vec4 V;uniform vec3 L;uniform vec3 K;uniform float px;uniform vec3 C[12];',
+  'float cap(vec3 p,vec3 a,vec3 b,float r,float q){vec3 e=b-a,d=p-a;float h=clamp(dot(d,e)/max(dot(e,e),1e-5),0.,1.);return length(d-e*h)-mix(r,q,h);}',
+  'float sm(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}',
+  'float legF(vec3 p,vec3 h,vec3 k,vec3 f){vec3 e=mix(k,f,.90);return sm(cap(p,h,k,.128,.128),cap(p,k,e,.122,.112),.05);}',
+  'float pants(vec3 p){float a=legF(p,J[7],J[9],J[11]),b=legF(p,J[8],J[10],J[12]);float d=sm(a,b,.022);return sm(d,cap(p,J[7],J[8],.130,.130),.06);}',
+  'float jacket(vec3 p){vec3 u=normalize(J[1]+J[2]-J[7]-J[8]),hl=mix(J[7],J[8],.04)+u*.010,hr=mix(J[8],J[7],.04)+u*.010,sl=mix(J[1],J[2],.21)-u*.060,sr=mix(J[2],J[1],.21)-u*.060;vec3 a1=mix(J[1],J[2],.07)-u*.035,a2=mix(J[2],J[1],.07)-u*.035;',
+  ' float t=sm(cap(p,hl,sl,.158,.138),cap(p,hr,sr,.158,.138),.12);vec3 nk=(J[1]+J[2])*.5+u*.045;t=sm(t,cap(p,mix(J[7],J[8],.08)+u*.055,mix(J[8],J[7],.08)+u*.055,.147,.147),.05);t=sm(t,min(cap(p,nk,a1,.080,.080),cap(p,nk,a2,.080,.080)),.07);',
+  ' float a=min(sm(cap(p,a1,J[3],.090,.086),cap(p,J[3],mix(J[3],J[5],.90),.082,.064),.03),sm(cap(p,a2,J[4],.090,.086),cap(p,J[4],mix(J[4],J[6],.90),.082,.064),.03));return sm(t,a,.035);}',
+  'vec3 neck(){return (J[1]+J[2])*.5;}',
+  'float hood(vec3 p){vec3 n=neck(),f=normalize(J[17]);return cap(p,n-f*.055+(J[0]-n)*.22,mix(n,J[0],.60)-f*.01,.105,.092);}',
+  'float helm(vec3 p){vec3 u=normalize(J[0]-neck()),d=p-J[0];float y=dot(d,u);return (length(d-u*y*.10)-.142);}',
+  'float glov(vec3 p){return min(cap(p,mix(J[3],J[5],.93),J[5]+normalize(J[5]-J[3])*.03,.056,.060),cap(p,mix(J[4],J[6],.93),J[6]+normalize(J[6]-J[4])*.03,.056,.060));}',
+  'float boot1(vec3 p,vec3 k,vec3 f,vec3 t,vec3 q){vec3 d=normalize(t-q);return sm(cap(p,mix(k,f,.72),f,.070,.074),cap(p,f-d*.07,f+d*.13,.066,.052),.03);}',
+  'float boot(vec3 p){return min(boot1(p,J[9],J[11],J[13],J[14]),boot1(p,J[10],J[12],J[15],J[16]));}',
+  'float ski1(vec3 p,vec3 t,vec3 q,vec3 k){vec3 a=normalize(t-q),n=normalize(k-q-a*dot(k-q,a)),s=cross(a,n);vec3 d=p-q;float l=length(t-q),x=dot(d,a),y=dot(d,n),z=dot(d,s);',
+  ' float e=smoothstep(l-.22,l+.06,x);y-=e*e*.11;float w=.050-.036*smoothstep(l-.10,l+.05,x);vec3 b=abs(vec3(x-l*.5,y,z))-vec3(l*.5+.02,.004,w);return length(max(b,0.))+min(max(b.x,max(b.y,b.z)),0.)-.010;}',
+  'float skis(vec3 p){return K.z<.5?9.:min(ski1(p,J[13],J[14],J[9]),ski1(p,J[15],J[16],J[10]));}',
+  'float map(vec3 p){float d=min(pants(p),jacket(p));d=min(d,min(hood(p),helm(p)));d=min(d,min(glov(p),boot(p)));return min(d,skis(p));}',
+  // 布のしわ（向きだけに使う）
+  'float fold(vec3 p){vec3 a=J[9]-J[7];float s=0.;s+=sin(p.y*46.+p.x*21.+sin(p.x*17.+p.z*9.)*1.6)*.5;s+=sin(p.y*27.-p.x*33.+p.z*14.)*.5;return s;}',
+  'float mapN(vec3 p,float c){return map(p)+c*fold(p);}',
+  'vec3 nor(vec3 p,float c){vec2 e=vec2(1.,-1.)*max(px*.6,.004);return normalize(e.xyy*mapN(p+e.xyy,c)+e.yyx*mapN(p+e.yyx,c)+e.yxy*mapN(p+e.yxy,c)+e.xxx*mapN(p+e.xxx,c));}',
+  'float seg(vec3 p,vec3 a,vec3 b){vec3 e=b-a;return dot(p-a,e)/max(dot(e,e),1e-5);}',
+  'void main(){vec2 q=V.xy+gl_FragCoord.xy*V.zw;float z=1.75,md=9.,mz=0.,d=0.;bool hit=false;',
+  ' for(int i=0;i<44;i++){d=map(vec3(q,z));if(d<md){md=d;mz=z;}if(d<px*.25){hit=true;break;}z-=d*.92;if(z<-1.75)break;}',
+  ' if(!hit)z=mz;float al=hit?1.:clamp(1.-md/px,0.,1.);if(al<=0.){gl_FragColor=vec4(0.);return;}',
+  ' vec3 p=vec3(q,z);float dp=pants(p),dj=jacket(p),dh=hood(p),de=helm(p),dg=glov(p),db=boot(p),ds=skis(p);',
+  ' vec3 c;float sp=.0,gl=10.,cl=0.,m=min(min(min(dp,dj),min(dh,de)),min(min(dg,db),ds));vec3 u=normalize(J[1]+J[2]-J[7]-J[8]),r=normalize(J[2]-J[1]),f=normalize(J[17]);',
+  ' if(m==dp){c=C[0];cl=.0030;float a=legF(p,J[7],J[9],J[11]),b=legF(p,J[8],J[10],J[12]);vec3 h=a<b?J[7]:J[8],k=a<b?J[9]:J[10],o=a<b?J[11]:J[12];',
+  '  float t2=seg(p,k,o);vec3 ax=normalize(o-k),kd=k-mix(h,o,.5);vec3 fr=normalize(f-ax*dot(f,ax)+kd*2.);float fc=dot(normalize(p-k-ax*dot(p-k,ax)),fr);',
+  '  float s=max(px,.006),kn=smoothstep(.03-s*2.,.03+s*2.,t2)*(1.-smoothstep(.38-s*2.,.38+s*2.,t2))*smoothstep(-.12-s*9.,-.12+s*9.,fc);c=mix(c,C[1],kn);cl*=1.-.7*kn;sp=.10*kn;',
+  '  c=mix(c,C[0]*.80,(1.-kn)*smoothstep(.93,.97,t2)*.5);}',
+  ' else if(m==dj){c=C[2];cl=.0030;float y=dot(p-(J[7]+J[8])*.5,u)/max(length((J[1]+J[2]-J[7]-J[8])*.5),.01);',
+  '  float ta=min(cap(p,J[1],J[3],.092,.084),cap(p,J[3],J[5],.082,.064)),tb=min(cap(p,J[2],J[4],.092,.084),cap(p,J[4],J[6],.082,.064)),arm=min(ta,tb);',
+  '  float x=dot(p-(J[7]+J[8]+J[1]+J[2])*.25,r),s=max(px,.006);float bib=smoothstep(.16-s*3.,.16+s*3.,y)*(1.-smoothstep(1.02-s*3.,1.02+s*3.,y))*(1.-smoothstep(.0,s*1.5,abs(x)-mix(.205,.115,smoothstep(.62,1.,y))))*smoothstep(.0,.012,arm);',
+  '  c=mix(c,C[3],bib);float st=bib*smoothstep(.60-s*3.,.60+s*3.,y)*(1.-smoothstep(.70-s*3.,.70+s*3.,y));c=mix(c,C[4],st);',
+  '  float tw=ta<tb?seg(p,J[3],J[5]):seg(p,J[4],J[6]);c=mix(c,C[4],(1.-smoothstep(.0,.02,arm))*smoothstep(.40,.43,tw)*(1.-smoothstep(.52,.55,tw)));}',
+  ' else if(m==dh){c=C[5];}',
+  ' else if(m==de){vec3 hu=normalize(J[0]-neck()),hf=normalize(f-hu*dot(f,hu)),hr=cross(hu,hf),d=normalize(p-J[0]);float a=dot(d,hf),b=dot(d,hu),e=dot(d,hr);c=C[6];sp=.55;gl=26.;float s=max(px*7.,.03);',
+  '  float bd=(1.-smoothstep(.17,.17+s,abs(b+.02)));c=mix(c,C[7],bd*step(-2.,a));',
+  '  float fr=(1.-smoothstep(.40,.40+s,abs(b+.05)))*smoothstep(.22,.22+s,a);c=mix(c,C[7],fr);float ln=(1.-smoothstep(.29,.29+s,abs(b+.05)))*smoothstep(.36,.36+s,a);c=mix(c,mix(C[8],C[9],clamp(.5+e*.9+b*1.2,0.,1.)),ln);sp=mix(sp,1.,ln);',
+  '  float mo=(1.-smoothstep(-.42-s,-.42,b))*smoothstep(.1,.1+s,a);c=mix(c,C[5],mo);sp*=1.-mo;}',
+  ' else if(m==dg){c=C[10];sp=.1;}else if(m==db){c=C[11];sp=.5;gl=22.;}',
+  ' else{c=vec3(.13,.50,.88);sp=.5;gl=18.;float a=ski1(p,J[13],J[14],J[9]),b=ski1(p,J[15],J[16],J[10]);float t=a<b?seg(p,J[14],J[13]):seg(p,J[16],J[15]);float w=smoothstep(.88,.89,t)+(1.-smoothstep(.06,.07,t));c=mix(c,C[2],clamp(w,0.,1.));c=mix(c,vec3(.95),smoothstep(.85,.855,t)*(1.-smoothstep(.88,.885,t)));}',
+  ' vec3 n=nor(p,cl);float nl=dot(n,L),df=smoothstep(-.35,1.,nl),sk=.5+.5*n.y;',
+  ' float ao=clamp(.35+.65*(map(p+n*.07)/.07),0.,1.)*clamp(.5+.5*(map(p+n*.16)/.16),0.,1.);',
+  ' vec3 amb=mix(vec3(.50,.55,.64),vec3(.62,.68,.78),sk)*K.x;vec3 o=c*(amb*ao+vec3(1.02,.98,.92)*df*mix(.55,1.,ao)*K.y);',
+  ' vec3 h=normalize(L+vec3(0.,0.,1.));o+=sp*pow(max(dot(n,h),0.),gl)*K.y;float e=1.-max(n.z,0.),nt=step(.7,K.y);o*=1.-.34*smoothstep(.55,1.,e)*(1.-nt);o+=nt*vec3(.30,.36,.48)*smoothstep(.45,1.,e)*ao;',
+  ' gl_FragColor=vec4(clamp(o,0.,1.)*al,al);}'].join('\n');
+  // 色：0 パンツ 1 膝当て 2 上着 3 ビブ 4 線 5 首まわり 6 ヘルメット 7 ゴーグルの枠・ベルト 8・9 レンズ 10 手袋 11 ブーツ
+  var COL = ['#eef1f5', '#232a36', '#d8322b', '#1c2536', '#f4f6f8', '#1a202b', '#1d232e', '#eef1f4', '#ff7a1f', '#7a2bd0', '#eceef0', '#2b3342'];
+  function init(){
+    state = -1;
+    try {
+      var first = !cv; if (first) { cv = document.createElement('canvas'); cv.width = cv.height = 256; }
+      gl = gl || cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: !window.SK3_FORCE });
+      if (!gl) return;
+      var hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT); if (!hp || !hp.precision) return;
+      var mk = function(t, s){ var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+      var pr = gl.createProgram(); gl.attachShader(pr, mk(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}')); gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link');
+      gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.bindAttribLocation(pr, 0, 'a'); var al = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(al); gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
+      ['J', 'V', 'L', 'K', 'px', 'C'].forEach(function(k){ U[k] = gl.getUniformLocation(pr, k); });
+      var c = []; COL.forEach(function(h){ for (var i = 1; i < 7; i += 2) c.push(Math.pow(parseInt(h.substr(i, 2), 16) / 255, 1)); }); gl.uniform3fv(U.C, c);
+      if (first) cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); state = -1; });
+      if (first) cv.addEventListener('webglcontextrestored', function(){ state = 0; });
+      state = 1;
+    } catch (e) { SK3.err = String(e); state = -1; }
+  }
+  /* 遅い端末への備え：選手を描いているあいだのコマの間隔を、45コマずつの平均で見る。
+     40コマ/秒を下回る … いちばん粗くしてみて、速くならなければ元の細かさに戻す（省電力モードなど、選手の絵が原因でないとき）
+     25コマ/秒を下回る … 1段ずつ粗くし、それでも遅ければ、次のカウントダウンか、リプレイの始まり・終わりから前の描き方に替える
+     そのあと調子が良ければ、次のカウントダウンで元の細かさに戻してみる（2回まで） */
+  var SCL = [1, 0.7, 0.5], lv = 0, last = 0, cnt = 0, sum = 0, base = 0, prev = -1, hold = false, bad = 0, wait = 0, good = 0, retry = 0, off = false, offRep = false, dead = false;
+  function watch(){
+    var t = performance.now(), d = t - last; last = t;
+    if (d > 400) { cnt = sum = 0; return; }                         // 途切れた・タブが裏に回った
+    if (d < 4) return;                                             // 同じコマの2回目
+    cnt++; sum += d; if (cnt < 45) return;
+    var avg = sum / cnt, heavy = avg > 40; cnt = sum = 0;
+    if (prev >= 0 && !heavy && base <= 40 && avg > base * 0.85) { lv = prev; prev = -1; hold = true; return; }   // 粗くしても変わらなかった
+    prev = -1;
+    if (!heavy && (avg <= 25 || hold)) { bad = wait = 0; good++; if (avg <= 25) hold = false; return; }
+    good = 0;
+    if (!lv && !wait) { wait = 1; return; }                         // 一瞬の引っかかりでは変えない（2回続いたら）
+    wait = 0;
+    if (lv < 2) { base = avg; prev = lv; lv = heavy ? lv + 1 : 2; }
+    else if (heavy && ++bad >= 2 && !off) { off = true; offRep = REPLAY.active; }
+  }
+  function ok(){
+    if (state === 0) { if (dead) state = -1; else init(); }
+    if (state === 1 && gl.isContextLost()) state = -1;
+    if (off && (G.phase === 'countdown' || REPLAY.active !== offRep)) { state = -1; dead = true; }   // 替えたら、そのページのあいだは戻さない
+    if (lv && good >= 8 && retry < 2 && G.phase === 'countdown') { lv = 0; good = 0; retry++; hold = false; }
+    return state === 1;
+  }
+  /* pts：関節（{x, y, z}。x・y は今の ctx の座標、z は手前が＋で同じ単位）、u：1 m の長さ、o.skis：板も描くか、o.amb・o.key：明るさ */
+  function draw(pts, u, o){
+    watch();
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, n = o.skis ? 17 : 13, i;
+    for (i = 0; i < n; i++) { x0 = Math.min(x0, pts[i].x); x1 = Math.max(x1, pts[i].x); y0 = Math.min(y0, pts[i].y); y1 = Math.max(y1, pts[i].y); }
+    var m = 0.24 * u; x0 -= m; x1 += m; y0 -= m; y1 += m;
+    var T = ctx.getTransform(), sX = Math.hypot(T.a, T.b), sY = Math.hypot(T.c, T.d), k = Math.max(sX, sY), w = x1 - x0, h = y1 - y0;
+    k = Math.min(k, Math.sqrt(420000 / (w * h)), 1400 / w, 1400 / h) * SCL[lv];
+    var W = Math.max(8, Math.ceil(w * k)), H = Math.max(8, Math.ceil(h * k));
+    if (cv.width < W || cv.height < H) { cv.width = Math.max(cv.width, W); cv.height = Math.max(cv.height, H); }
+    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = pts[7].z;
+    for (i = 0; i < 17; i++) { var p = pts[i] || pts[11]; J[i * 3] = (p.x - cx) / u; J[i * 3 + 1] = -(p.y - cy) / u; J[i * 3 + 2] = (p.z - cz) / u; }
+    J[51] = o.fwd[0]; J[52] = o.fwd[1]; J[53] = o.fwd[2];
+    var lx = -0.50, ly = 0.62, lz = 0.60, L = [(lx * T.a - ly * T.b) / sX, (-lx * T.c + ly * T.d) / sY, lz];   // 光は画面の左上から。ctx が回っていても向きを保つ
+    var ln = Math.hypot(L[0], L[1], L[2]) || 1;
+    gl.viewport(0, 0, cv.width, cv.height); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(1, 1, W - 2, H - 2); gl.viewport(0, 0, W, H); gl.uniform3fv(U.J, J); gl.uniform4f(U.V, -w / 2 / u, -h / 2 / u, w / u / W, h / u / H); gl.uniform1f(U.px, w / u / W);
+    gl.uniform3f(U.L, L[0] / ln, L[1] / ln, L[2] / ln); gl.uniform3f(U.K, o.amb || 0.72, o.key || 0.66, o.skis ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    ctx.drawImage(cv, 0, cv.height - H, W, H, x0, y0, w, h);
+  }
+  return { ok: ok, draw: draw, err: '', info: function(){ return [state, lv, off]; } };
+})();
+var LOOK = { pose: 1 };
+/* 雪の上だけ 1。空中・踏切・転倒では 0 になり、技の形は変えない */
+/* ★v8.42 ストックを片方ずつ（左コブは左、右コブは右）。描くだけ。sd：−1 左・1 右。
+   返す w：0 後ろへ引いている → 1 前へ伸ばして突いている、dz：突く点までの進む向きの距離（px、過ぎると負） */
+function poleReach(sd){
+  var M = G.moguls, d = G.playerD, w = 0, dz = 0;
+  if (!M) return { w: 0, dz: 0 };
+  for (var i = 0; i < M.length; i++) {
+    var m = M[i]; if (m.side !== sd) continue;
+    var gp = i ? m.d - M[i - 1].d : (M[1] ? M[1].d - m.d : 0), gn = M[i + 1] ? M[i + 1].d - m.d : gp, e = d - m.d, g = clamp(e < 0 ? gp : gn, 60, 400), u = e / g;
+    if (u < -0.95 || u > 0.45) continue;
+    var k = u < 0 ? clamp((u + 0.95) / 0.60, 0, 1) : clamp((0.45 - u) / 0.38, 0, 1); k = k * k * (3 - 2 * k);
+    if (k > w) { w = k; dz = -e; }
+  }
+  if (G.player.poleT > 0) {                                 // タップしたら、その側をすぐ突く。反対側は引く
+    var t = clamp(G.player.poleT / CONFIG.polePlantTime, 0, 1); t = t * (2 - t);
+    if (G.player.poleSide === sd) { if (t > w) w = t; } else w *= 1 - t;
+  }
+  return { w: w, dz: dz };
+}
+function groundK(){
+  var d = G.playerD, k = 1 - clamp(G.fallAnim * 3, 0, 1);
+  for (var i = 0; i < G.airs.length; i++) {
+    var a = G.airs[i]; if (!a || d < a.dTakeoff) continue;
+    if (d < a.dLip) k *= 1 - clamp((d - a.dTakeoff) / (a.dLip - a.dTakeoff) * 2, 0, 1);
+    else if (d < a.dLand) k = 0;
+    else k *= clamp((d - a.dLand) / 80, 0, 1);
+  }
+  return k * k * (3 - 2 * k);
+}
 function drawPlayer(cx, judgeY){
   var s = persp(judgeY);
   var p = G.player;
@@ -5736,6 +5891,9 @@ function drawPlayer(cx, judgeY){
        判定・採点には一切関係しない。 */
   var W = CONFIG.wear;                                       // ★v8.24 絵は案B。姿勢の式は変えていない
   // ★v8.25 選手は画面の上（斜面の下）へ滑る。だから背中側から見た絵：右手＝画面の右、板の先＝画面の上。回る技で半回転した間だけこちらを向く
+  var gp = (LOOK.pose && airH <= 0.5) ? groundK() : 0;       // ★v8.42 雪の上の構え
+  if (gp > 0) { hipY += 4.5 * gp; shoY += 5.0 * gp; headY += 6.0 * gp; }          // 腰を落とし、上体を前（画面の上）へかぶせる。いつも同じ量なので頭の上下は増えない
+  var swg = clamp((footX - hipX) / 22, -1, 1) * gp;
   var face = -1;                                             // −1＝背中が見えている／+1＝こちらを向いている（ゴーグルを描く）
   if (airH > 0.5 && sx < 0 && air.openT < 0.5) face = 1;
   // 板の向き（体の回りに合わせて、奥 → 横 → 手前 と回す）
@@ -5767,16 +5925,23 @@ function drawPlayer(cx, judgeY){
   var drawSkis = function(){
     ctx.save();
     ctx.translate(footX, footYd);
-    ctx.rotate(p.lean * CONFIG.edgeAngle);
+    ctx.rotate(p.lean * CONFIG.edgeAngle - swg * 0.26);
     for (var sk = -1; sk <= 1; sk += 2) {
       ctx.save();
       ctx.translate(sk * (CONFIG.skiGap + 0.8 + skiOut) + jOut(sk), 1 + jLift(sk));
       ctx.rotate(-sk * airCross * airCrossAng * (turnC < 0 ? -1 : 1) + sk * airKosak * (Math.PI - CONFIG.airKosakSkiAngle) - sk * airSkiKick * CONFIG.airSkiKickAngle + sk * 0.05 + skiA);   // バックスクラッチャーはテールを V に開く   // クロス・コザック
       ctx.scale(1, -1);                                      // skiPath は先が下なので上下を返す
       var tl = skiL * 0.40;
+      if (SK3.ok()) {                                        // ★v8.42 濃い色の板。片側に光、先とテールに色
+        ctx.fillStyle = '#1f78cf'; skiPath(0, -tl, 5.4, skiL + 3); ctx.fill();
+        ctx.save(); skiPath(0, -tl, 5.4, skiL + 3); ctx.clip();
+        ctx.fillStyle = '#5aa9ee'; ctx.fillRect(-2.9, -tl, 1.9, skiL + 4); ctx.fillStyle = W.jacket; ctx.fillRect(-4, skiL * 0.60 - 9, 8, 14); ctx.fillRect(-4, -tl, 8, 3.4); ctx.fillStyle = '#f4f6f8'; ctx.fillRect(-4, skiL * 0.60 - 11, 8, 1.8);
+        ctx.restore();
+      } else {
       ctx.fillStyle = W.skiEdge; skiPath(0, -tl, 7.0, skiL); ctx.fill();
       ctx.fillStyle = W.ski;     skiPath(0, -tl + 1.2, 4.6, skiL - 3); ctx.fill();
       ctx.fillStyle = W.skiMark; roundRect(-1.5, skiL * 0.60 - 12, 3.0, 5.0, 1.2); ctx.fill(); roundRect(-1.5, -tl + 3, 3.0, 2.6, 0.9); ctx.fill();
+      }
       ctx.restore();
     }
     ctx.restore();
@@ -5792,6 +5957,8 @@ function drawPlayer(cx, judgeY){
     var hx = hipX + li * CONFIG.legGap,  hy = hipY;
     var bx = footX + li * (CONFIG.footGap + legOut) + jOut(li), by = footYd - 3 + jLift(li);
     legs.push([li, hx, hy, hx + (bx - hx) * kneeT + li * kneeLift * CONFIG.kneeOut, hy + (by - hy) * kneeT - kneeLift * CONFIG.kneeUp, bx, by]);
+    if (gp > 0) { var l0 = legs[legs.length - 1];              // 膝は腰の下に残してそろえ、すねから下を外へ逃がす
+      l0[3] += (hipX + (footX - hipX) * 0.30 + li * 3.9 - l0[3]) * gp; l0[4] += (hy + (by - hy) * 0.46 - l0[4]) * gp; }
     if (jp > 0) { var lg = legs[legs.length - 1], dn = li === JL;              // 折った脚：膝は下・外へ突き出し、すねは上へ戻る。伸ばした脚：まっすぐ
       lg[3] += ((dn ? hx + li * 6.5 : (hx + bx) / 2) - lg[3]) * jp; lg[4] += ((dn ? hy + 17 : (hy + by) / 2) - lg[4]) * jp; }
   }
@@ -5799,7 +5966,7 @@ function drawPlayer(cx, judgeY){
   var drawBoots = function(behind){
   ctx.save();
   ctx.translate(footX, footYd);
-  ctx.rotate(p.lean * CONFIG.edgeAngle);
+  ctx.rotate(p.lean * CONFIG.edgeAngle - swg * 0.26);
   for (var bi = -1; bi <= 1; bi += 2) {
     if ((jp > 0.3 && face > 0 && bi === JL) !== behind) continue;
     var bc = bi * (CONFIG.skiGap + skiOut);
@@ -5827,6 +5994,13 @@ function drawPlayer(cx, judgeY){
     var tipY  = shoY + 33.0 + on * CONFIG.polePlantDrop * (face < 0 ? -0.35 : 1);   // 背中側からは、前に突くと石突きが上（進む方向）へ
     // ★v6.3: 空中では腕とストックを外へ開く（実写のコマ送りがそうなっている）
     // ★v7.1 掴む側（右腕）はグラブの進み具合だけ開きを戻す
+    if (gp > 0) {                                            // 手は体の前・少し外に構え、ストックは後ろへ流す
+      handX += ai * 3.4 * gp; handY -= 0.6 * gp;
+      tipX += (torsoX + ai * (31.0 + on * 4.0) - tipX) * gp; tipY += (on > 0.02 ? 0 : -3.0) * gp;
+      var pw = poleReach(ai).w;                              // 手はほぼそのまま、手首で石突きだけを進む先の雪へ。反対側のストックは後ろへ流す
+      handX += (torsoX + ai * 20.0 - handX) * gp; handY += (shoY + 10.5 - 1.5 * pw - handY) * gp;
+      tipX += (torsoX + ai * (34.0 - 8.0 * pw) - tipX) * gp; tipY += (shoY + 34.0 - 14.0 * pw - tipY) * gp;
+    }
     var spreadK = airSpread * ((ai === 1 || airGrabBoth) ? (1 - airGrab) : 1) * (1 - airKosak);
     if (spreadK > 0.001) {
       var k = spreadK;
@@ -5887,6 +6061,30 @@ function drawPlayer(cx, judgeY){
     else t = [torsoX + q[0] * 25, shoY + 1, torsoX + q[0] * 45, shoY - 9];                    // 左腕：外へ
     for (var n = 0; n < 4; n++) q[n + 1] += (t[n] - q[n + 1]) * k;
   });
+  /* ★v8.42 立体の体。奥行き z（手前が＋）は、滑走中の絵には無いので、ここで姿勢に合わせて決める（背中側から見ているので、体の前＝奥＝−） */
+  var drawBody3 = function(){
+    var spun = airH > 0.5 && Math.abs(yawA) > 0.001, op = spun ? air.openT : 0, ya = spun ? yawA + (Math.round(yawA / 6.28319) * 6.28319 - yawA) * op : 0, sXv = spun ? sx + (1 - sx) * op : 1, cY = Math.cos(ya), sY = Math.sin(ya);
+    var U3 = 40, bz = spun ? -1 : face, kb = Math.max(0, p.comp), P = function(x, y, z){ return spun ? { x: footX + (x - footX) * cY - z * sY, y: y, z: (x - footX) * sY + z * cY } : { x: x, y: y, z: z }; };   // 体の縦の軸で回す（今までは横に縮めた絵だったので、横を向くと薄く見えた）
+    var pole = function(q){
+      var hx = q[1], hy = q[2] - 2.0, bkX = hx + (q[3] - hx) * 0.90, bkY = hy + (q[4] - hy) * 0.90;
+      line([hx, hy, q[3], q[4]], 2.0, '#3a4452'); line([hx - 0.3, hy, q[3] - 0.3, q[4]], 0.9, '#cdd5dd');
+      ctx.fillStyle = '#2a323e'; ctx.beginPath(); ctx.ellipse(bkX, bkY, 2.6, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+      if (q[5] > 0.15) { ctx.strokeStyle = 'rgba(120,160,200,' + (q[5] * 0.75).toFixed(3) + ')'; ctx.lineWidth = 2.0; ctx.beginPath(); ctx.ellipse(q[3], q[4], 5.5 + (1 - q[5]) * 9, 2.0 + (1 - q[5]) * 3.0, 0, 0, Math.PI * 2); ctx.stroke(); }
+    };
+    var fg = (spun || face < 0) && airGrab > 0.3 && (air.bonusKind === 'mute' || air.bonusKind === 'truck'), H = [], El = [];
+    arms.forEach(function(q){
+      var ai = q[0], ax = torsoX + ai * 7.2, ay = shoY + 3.0, beh = jp > 0.3 && ai === JL * -1, hz = (beh ? -10 : fg && (ai === 1 || airGrabBoth) ? 12 : 8) * bz;
+      var hh = P(q[1], q[2], hz); hh.z0 = hz; if (spun && (ai === 1 || airGrabBoth)) hh.x += (footX + (q[1] - footX) * sXv - hh.x) * airGrab; /* つかむ手は板の絵の位置に合わせる */ H.push(hh); El.push(P((ax + q[1]) / 2 + ai * (2.6 + 2.2 * gp), (ay + q[2]) / 2 + 1.6 + 0.8 * gp, hz * 0.35));
+    });
+    ctx.save(); if (spun) { ctx.translate(footX, 0); ctx.scale(1 / sXv, 1); ctx.translate(-footX, 0); }
+    arms.forEach(function(a, i){ var e = spun ? P(a[3], a[4], H[i].z0 * 0.4) : { x: a[3] }; pole([a[0], H[i].x, a[2], e.x, a[4], a[5]]); });
+    var lg = legs, Kn = lg.map(function(l){ return P(l[3] + l[0] * 1.5, l[4], (3.5 + 7 * kb + 6 * airKnee) * bz); }), Ft = lg.map(function(l){ var f = P(l[5] + l[0] * 0.8, l[6] - 0.5, 0); if (spun) f.x = footX + (l[5] - footX) * sXv; return f; });
+    var sk = lg.map(function(l){ return [P(l[5], l[6] - 10, 8 * bz), P(l[5], l[6] + 10, -8 * bz)]; });
+    SK3.draw([P(torsoX, headY + 2.0, 6 * bz), P(torsoX - 7.2, shoY + 3.0, 3.5 * bz), P(torsoX + 7.2, shoY + 3.0, 3.5 * bz), El[0], El[1], H[0], H[1],
+      P(hipX - 5.2, hipY, 0), P(hipX + 5.2, hipY, 0), Kn[0], Kn[1], Ft[0], Ft[1], sk[0][0], sk[0][1], sk[1][0], sk[1][1]], U3, { skis: false, fwd: [-bz * sY, 0, bz * cY] });
+    ctx.restore();
+    if (jp > 0.9) arms.forEach(function(a){ if (a[0] === -JL) for (var fi = -1; fi <= 1; fi++) { line([a[1] - 3.6, a[2] + fi * 2.1, a[1] + 3.6, a[2] + fi * 2.1], 2.7, W.gloveEdge); line([a[1] - 3.6, a[2] + fi * 2.1, a[1] + 3.6, a[2] + fi * 2.1], 1.7, W.glove); } });   // 板にかけた指
+  };
   // 腕を描く順番（layer）：0＝脚の向こう／1＝脚の手前・上体の向こう／2＝上体の手前。JAPAN でつかむ腕だけ手前と奥が逆（脚の後ろを通る）
   var frontGrab = face < 0 && airGrab > 0.3 && (air.bonusKind === 'mute' || air.bonusKind === 'truck');   // 体の前を通ってつかむグラブ
   var drawArms = function(layer){
@@ -5908,6 +6106,8 @@ function drawPlayer(cx, judgeY){
       }
     });
   };
+  if (SK3.ok()) { drawBody3(); if (skisNear) drawSkis(); }
+  else {
   drawArms(0);
   drawBoots(true);
   var legW = W.legW - 1.2;                                   // 後ろからは板の先がのぞくように少し細く
@@ -5974,6 +6174,7 @@ function drawPlayer(cx, judgeY){
     ctx.lineCap = 'round';
   }
 
+  }
   ctx.restore();   // 転倒の回転
   ctx.restore();   // 空中／着地姿勢
   ctx.restore();
@@ -6667,6 +6868,7 @@ function fvSkier(){
   var look = (spin && FV_LOOK[spin.trick]) || null;                  // ★v8.9
   if (look && look.layout) L += (1.02 - L) * (1 - spin.open);        // レイアウト：膝を伸ばし切る（骨 0.48×2）
   var feetY = Math.max(fL.y, fR.y);
+  if (LOOK.pose && airH <= 0.05) L -= 0.08 * groundK() * (1 - clamp(buck, 0, 1));   // ★v8.42 腰を少し低く（いつも同じ量なので頭は上下しない）
   var hip = { xg: hipX, y: feetY + L, z: zs - 0.06 - 0.10 * Math.max(c, 0) };
   var foldW = 0;
   if (gFold && airH > 0.05) {   // つかんだ側はかかとをお尻へ、反対の脚は伸ばす
@@ -6683,7 +6885,8 @@ function fvSkier(){
     [fL, fR].forEach(function(f){ f.y += (hip.y - gPike.y - f.y) * pikeW; f.z += (hip.z + gPike.z - f.z) * pikeW; });
   }
   // 上体：前へ少し倒す。吸収で少し深く、MISS で後ろへのけぞる
-  var pitch = 0.20 + 0.22 * Math.max(c, 0) - 0.55 * buck;
+  var gk = (LOOK.pose && airH <= 0.05) ? groundK() * (1 - clamp(buck, 0, 1)) : 0;   // ★v8.42 雪の上の構え
+  var pitch = 0.20 + 0.22 * Math.max(c, 0) - 0.55 * buck + 0.26 * gk;
   if (airH > 0.05) pitch = 0.08 + 0.25 * kz + 0.10 * ix;
   if (pikeW > 0) pitch += gPike.body * pikeW;
   if (foldW > 0) pitch += (gFold.body || 0) * foldW;
@@ -6733,6 +6936,7 @@ function fvSkier(){
       for (var th = 0; th < 2; th++) hands[th] = { xg: hands[th].xg + (hT[th].xg - hands[th].xg) * hw, y: hands[th].y + (hT[th].y - hands[th].y) * hw, z: hands[th].z + (hT[th].z - hands[th].z) * hw };
     }
   }
+  if (gk > 0) for (var gh = 0; gh < 2; gh++) { hands[gh].xg += (gh ? 1 : -1) * 0.09 * gk; hands[gh].y += 0.12 * gk; hands[gh].z += 0.10 * gk; }   // ★v8.42 手は少し高く・外へ
   if (look && look.armsIn && airH > 0.05) {   // ★v8.9 ひねるときは腕を胸の前にたたむ（動画どおり）
     var ai = 1 - spin.open;
     var inH = [ { xg: sho.xg - 0.09, y: sho.y - 0.20, z: sho.z + 0.17 }, { xg: sho.xg + 0.09, y: sho.y - 0.20, z: sho.z + 0.17 } ];
@@ -6759,7 +6963,12 @@ function fvSkier(){
   }
   var plant = (p.poleT > 0 && airH <= 0.05) ? clamp(p.poleT / 0.18, 0, 1) : 0;
   var pside = p.poleSide >= 0 ? 1 : 0;
-  if (plant > 0) { var hh = hands[pside]; hh.y -= 0.10 * plant; hh.z += 0.18 * plant; hh.xg += (pside ? 0.06 : -0.06) * plant; }
+  var pr = [null, null];
+  if (gk > 0) for (var pi = 0; pi < 2; pi++) {              // ★v8.42 両手は前に構えたまま。突くときも手はほとんど動かさず、手首でストックの先だけを振る（城さん 2026-12-23）
+    var pq = pr[pi] = poleReach(pi ? 1 : -1), ph = hands[pi];
+    ph.z += (0.02 + 0.06 * pq.w) * gk; ph.y += (-0.05 + 0.03 * pq.w) * gk; ph.xg += (pi ? 1 : -1) * 0.02 * gk;
+  }
+  if (plant > 0 && !(gk > 0)) { var hh = hands[pside]; hh.y -= 0.10 * plant; hh.z += 0.18 * plant; hh.xg += (pside ? 0.06 : -0.06) * plant; }
   if (kz > 0) {   // コザック：両手は下（開いた脚の間、腰の前）。城さん指摘 2026-09-28（写真：手は下）
     var hdn = [ { xg: hip.xg - 0.16, y: hip.y - 0.30, z: hip.z + 0.30 }, { xg: hip.xg + 0.16, y: hip.y - 0.22, z: hip.z + 0.34 } ];
     for (var kh = 0; kh < 2; kh++) hands[kh] = { xg: hands[kh].xg + (hdn[kh].xg - hands[kh].xg) * kz, y: hands[kh].y + (hdn[kh].y - hands[kh].y) * kz, z: hands[kh].z + (hdn[kh].z - hands[kh].z) * kz };
@@ -6784,9 +6993,10 @@ function fvSkier(){
   }
   elbows = [ { xg: (shL.xg + hands[0].xg) / 2 - 0.10, y: (shL.y + hands[0].y) / 2 - 0.04, z: (shL.z + hands[0].z) / 2 - 0.02 },
              { xg: (shR.xg + hands[1].xg) / 2 + 0.10, y: (shR.y + hands[1].y) / 2 - 0.04, z: (shR.z + hands[1].z) / 2 - 0.02 } ];
+  if (gk > 0) { elbows[0].xg -= 0.06 * gk; elbows[1].xg += 0.06 * gk; elbows[0].y -= 0.15 * gk; elbows[1].y -= 0.15 * gk; }
   for (var hi = 0; hi < 2; hi++) {
     var h = hands[hi], tip;
-    if (plant > 0 && hi === pside) tip = { xg: h.xg + (hi ? 0.10 : -0.10), y: fvGround(h.xg, zs + 0.95), z: zs + 0.95 };
+    if (plant > 0 && hi === pside && !(gk > 0)) tip = { xg: h.xg + (hi ? 0.10 : -0.10), y: fvGround(h.xg, zs + 0.95), z: zs + 0.95 };
     else if (airH > 0.05) {
       tip = { xg: h.xg + (hi ? 0.35 : -0.35), y: h.y - 0.85, z: h.z - 0.55 };
       var aw = hi === 1 ? armW * (1 - muteW) : muteW, shX = hi === 1 ? shR : shL;   // ★v8.13 MUTE では右手は板、左腕が外
@@ -6796,7 +7006,17 @@ function fvSkier(){
         tip = { xg: tip.xg + (t2.xg - tip.xg) * aw, y: tip.y + (t2.y - tip.y) * aw, z: tip.z + (t2.z - tip.z) * aw };
       }
     }
-    else tip = { xg: h.xg + (hi ? 0.06 : -0.06), y: h.y - 0.95, z: h.z - 0.60 };
+    else {
+      tip = { xg: h.xg + (hi ? 1 : -1) * (0.06 + 0.26 * gk), y: h.y - 0.95 + 0.17 * gk, z: h.z - 0.60 - 0.25 * gk };
+      if (gk > 0) {                                         // ★v8.42 長さは一定。引いた側は後ろへ流し、突く側は手首で前へ振り出して雪に刺す。低い姿勢では外へ開いて雪に埋まらない
+        var PL = 1.12, sg = hi ? 1 : -1, pe = clamp(pr[hi].dz / ppm, -0.6, 0.6), pa = -0.95 + (0.10 + 0.75 * pe + 0.95) * pr[hi].w, pf = PL * Math.sin(pa), po = 0.2, pv = 0;
+        for (var pn = 0; pn < 3; pn++) {
+          pv = clamp(Math.min(PL * Math.cos(pa) * 0.97, h.y - fvGround(h.xg + sg * po, h.z + pf)), 0, PL);
+          po = Math.sqrt(Math.max(0, PL * PL - pf * pf - pv * pv));
+        }
+        tip = { xg: tip.xg + (h.xg + sg * po - tip.xg) * gk, y: tip.y + (h.y - pv - tip.y) * gk, z: tip.z + (h.z + pf - tip.z) * gk };
+      }
+    }
     poles.push([h, tip]);
   }
   // 板：ターンでは脚の振れる向きへ板先を向ける。スプレッドでは V に開く
@@ -7442,6 +7662,28 @@ function fvDrawHead(cam, st, back, edge){
   }
   ctx.restore();
 }
+/* ★v8.42 立体の体。関節は fvSkier のまま。カメラから見た奥行きを足して SK3 に渡す */
+function fvBody3(cam, st, grip){
+  var h0 = fvP(cam, st.hip.xg, st.hip.y, st.hip.z); if (!h0) return;
+  var bad = false, P = function(v){ var q = fvP(cam, v.xg, v.y, v.z); if (!q) { bad = true; return null; } return { x: q.x, y: q.y, z: (h0.d - q.d) * h0.s }; };
+  var fw = st.fwd, F = [-fw[0] * cam.rx + fw[2] * cam.rz, -fw[0] * cam.ux + fw[1] * cam.uy + fw[2] * cam.uz, -(-fw[0] * cam.fx + fw[1] * cam.fy + fw[2] * cam.fz)];
+  // 前から見ると、選手の左は画面の右。SK3 の「左」は番号だけなので、そのまま渡してよい
+  var a = [st.head, st.shL, st.shR, st.elbows[0], st.elbows[1], st.hands[0], st.hands[1], st.hpL, st.hpR, st.knL, st.knR, st.fL, st.fR, st.skis[0].tip, st.skis[0].tail, st.skis[1].tip, st.skis[1].tail].map(P);
+  if (bad) return;
+  var pole = function(near){ st.poles.forEach(function(pp){
+    var m = fvMix(pp[0], pp[1], 0.5), q = fvP(cam, m.xg, m.y, m.z); if (!q || (q.d < h0.d) !== near) return;
+    fvLine(cam, pp[0], pp[1], 0.024, '#39434f'); fvLine(cam, pp[0], pp[1], 0.011, '#d5dce2'); fvDot(cam, fvMix(pp[0], pp[1], 0.93), 0.032, '#2a323e'); }); };
+  ctx.lineCap = 'round'; pole(false);
+  var nt = isNightVenue(); SK3.draw(a, h0.s, { skis: true, fwd: F, amb: nt ? 0.66 : 0.74, key: nt ? 0.72 : 0.66 });
+  pole(true);
+  if (st.grip) {                                           // 板にかけた指：手が体や脚に隠れていないときだけ、上から描く
+    var g = a[5 + st.grip.hand], hid = [[7, 1, 0.2], [8, 2, 0.2], [7, 9, 0.13], [8, 10, 0.13], [9, 11, 0.12], [10, 12, 0.12]].some(function(k){
+      var p = a[k[0]], q = a[k[1]], dx = q.x - p.x, dy = q.y - p.y, t = clamp(((g.x - p.x) * dx + (g.y - p.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      return Math.hypot(p.x + dx * t - g.x, p.y + dy * t - g.y) < k[2] * h0.s && p.z + (q.z - p.z) * t > g.z;
+    });
+    if (!hid) grip();
+  }
+}
 function fvDrawSkier(cam, st){
   var C = FV_WEAR, hp = fvP(cam, st.hip.xg, st.hip.y, st.hip.z), edge = Math.max(0.8, 0.012 * (hp ? hp.s : 60));
   fvDrawShadow(cam, st);
@@ -7456,7 +7698,7 @@ function fvDrawSkier(cam, st){
       fvDot(cam, l[2], 0.085, C.gloveEdge); fvDot(cam, l[2], 0.073, C.glove);
     });
   };
-  st.poles.forEach(function(pp){ fvLine(cam, pp[0], pp[1], 0.032, C.poleEdge); fvLine(cam, pp[0], pp[1], 0.018, C.pole); fvDot(cam, fvMix(pp[0], pp[1], 0.93), 0.035, C.poleEdge); });
+  if (!SK3.ok()) st.poles.forEach(function(pp){ fvLine(cam, pp[0], pp[1], 0.032, C.poleEdge); fvLine(cam, pp[0], pp[1], 0.018, C.pole); fvDot(cam, fvMix(pp[0], pp[1], 0.93), 0.035, C.poleEdge); });
   // ★v8.24 つかんだ手：手袋を大きめにして、板の上に指を 3 本かける
   var drawGrip = function(){
     if (!st.grip) return;
@@ -7469,6 +7711,7 @@ function fvDrawSkier(cam, st){
       for (var i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(q.x + dx * g * i + dy * w, q.y + dy * g * i - dx * w); ctx.lineTo(q.x + dx * g * i - dy * w, q.y + dy * g * i + dx * w); ctx.stroke(); }
     });
   };
+  if (SK3.ok()) { fvBody3(cam, st, drawGrip); return; }
   drawArms(true);
   st.skis.forEach(function(s){ fvDrawSki(cam, s, st.airH > 0.05); });
   drawGrip();
