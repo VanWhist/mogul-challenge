@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.45 -->
+<!-- MOGUL CHALLENGE v8.46 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -330,6 +330,7 @@
   .resRow .rk{color:#b9d2e6;}
   .resRow .rv{font-variant-numeric:tabular-nums;font-weight:700;}
   .resRow .rp{color:#7fb2dd;font-size:10px;min-width:52px;text-align:right;}
+  #resCard .resRow .rk{flex:1 1 0;text-align:left;} #resCard .resRow .rv{min-width:52px;text-align:right;}   /* ★v8.46 数字を縦にそろえる */
   .resSmall{font-size:10px;color:#8fb4d4;line-height:1.8;margin-top:6px;}
   .resNote{font-size:9px;color:#5f88ab;margin-top:10px;letter-spacing:.06em;}
   .resSecTitle{font-size:9px;letter-spacing:.16em;color:#5f88ab;margin-top:10px;text-align:left;}
@@ -427,6 +428,7 @@
     max-width:calc(50% - 100px);overflow:hidden;text-overflow:ellipsis;}
   /* 指で遊ぶ端末ではキーボードのヒントは要らない（あそびかたとチュートリアルで伝える） */
   @media (pointer:coarse){ #hint{display:none;} }
+  #controls:has(#tutSkip.on) #hint{display:none;}   /* ★v8.46 練習中は SKIP が入ってボタンの列が広がり、重なるので出さない */
   #btnrow{display:flex;gap:6px;flex:0 0 auto;}
   /* 指で押すボタンは 44px 以上（§19.1）。デバッグ用を隠したぶんの余白をここに回す */
   #btnrow button{min-height:44px;padding:0 14px;}
@@ -746,8 +748,14 @@
         <div class="helpH">空中のボーナス</div>
         <div class="helpP">飛んだ直後に技の名前が出ている間にタップすると成立する。
         そのあと、いつも通り着地のタップをする。押さなくてもよい。<br>
-        <em>グラブ（板をつかむ）</em>…バックスクラッチャーは<em>セーフティ</em>（同じ側の板の後ろ）、
-        360・コーク720 は<em>ミュート</em>（体をまたいで反対側の板の前）。どれも DD が上がる。<br>
+        <em>グラブ（板をつかむ）</em>…360・コーク・ループで使える。
+        <em>ポイントをためると</em>ミュートから順に使えるようになり、技のボタンを押すと選べる。どの種類でも、上がる DD は同じ。<br>
+        ・<em>ミュート</em>：反対側の板の前をつかむ<br>
+        ・<em>セーフティ</em>：同じ側の板を足元でつかむ<br>
+        ・<em>ジャパン</em>：片膝を曲げ、反対側の板を背中側でつかむ<br>
+        ・<em>テール</em>：同じ側の板の後ろをつかむ<br>
+        ・<em>トラックドライバー</em>：膝を伸ばし、両手で左右の板の前をつかむ<br>
+        バックスクラッチャーでも選べて、DD も同じだけ上がる。ただし両手は上のままで、板はつかまない。<br>
         <em>ダブル（技が発展する）</em>…アイアンクロスはこちら。タップすると<em>コザック</em>へ変わり、
         1本のエアで技を2つ続けたことになる。DD は 0.41 → <em>0.55</em>。<br>
         <em>ホールド（形を保つ）</em>…バックフルはこちら。<em>グラブではない</em>ので
@@ -5566,8 +5574,8 @@ var SK3 = (function(){
   'precision highp float;uniform vec3 J[19];uniform vec4 V;uniform vec3 L;uniform vec3 K;uniform float px;uniform vec3 C[12];',
   'float cap(vec3 p,vec3 a,vec3 b,float r,float q){vec3 e=b-a,d=p-a;float h=clamp(dot(d,e)/max(dot(e,e),1e-5),0.,1.);return length(d-e*h)-mix(r,q,h);}',
   'float sm(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}',
-  'float legF(vec3 p,vec3 h,vec3 k,vec3 f){vec3 e=mix(k,f,.90);return sm(cap(p,h,k,.128,.128),cap(p,k,e,.122,.112),.05);}',
-  'float pants(vec3 p){float a=legF(p,J[7],J[9],J[11]),b=legF(p,J[8],J[10],J[12]);float d=sm(a,b,.022);return sm(d,cap(p,J[7],J[8],.130,.130),.06);}',
+  'float legF(vec3 p,vec3 h,vec3 k,vec3 f){vec3 e=mix(k,f,.90),w=normalize(J[1]+J[2]-J[7]-J[8]);return sm(cap(p,h,k,.128-.022*smoothstep(.20,.50,dot(normalize(k-h),w)),.128),cap(p,k,e,.122,.112),.05);}',
+  'float pants(vec3 p){float a=legF(p,J[7],J[9],J[11]),b=legF(p,J[8],J[10],J[12]);float d=sm(a,b,.022);vec3 w=normalize(J[1]+J[2]-J[7]-J[8]);float g=.022*smoothstep(.20,.50,max(dot(normalize(J[9]-J[7]),w),dot(normalize(J[10]-J[8]),w)));return sm(d,cap(p,J[7],J[8],.130-g,.130-g),.06);}',
   'float jacket(vec3 p){vec3 u=normalize(J[1]+J[2]-J[7]-J[8]),hl=mix(J[7],J[8],.04)+u*.010,hr=mix(J[8],J[7],.04)+u*.010,sl=mix(J[1],J[2],.21)-u*.060,sr=mix(J[2],J[1],.21)-u*.060;vec3 a1=mix(J[1],J[2],.07)-u*.035,a2=mix(J[2],J[1],.07)-u*.035;',
   ' float t=sm(cap(p,hl,sl,.158,.138),cap(p,hr,sr,.158,.138),.12);vec3 nk=(J[1]+J[2])*.5+u*.045;t=sm(t,cap(p,mix(J[7],J[8],.08)+u*.055,mix(J[8],J[7],.08)+u*.055,.147,.147),.05);t=sm(t,min(cap(p,nk,a1,.080,.080),cap(p,nk,a2,.080,.080)),.07);',
   ' float a=min(sm(cap(p,a1,J[3],.090,.086),cap(p,J[3],mix(J[3],J[5],.90),.082,.064),.03),sm(cap(p,a2,J[4],.090,.086),cap(p,J[4],mix(J[4],J[6],.90),.082,.064),.03));return sm(t,a,.035);}',
@@ -5954,9 +5962,10 @@ function drawPlayer(cx, judgeY){
     // ★v7.0 アップライトの形。peak と同じ「出して戻す」動きにする
     airLegSpread = (spin.legSpread || 0) * Math.pow(peak, 1.2) * (1 - open);
     airSkiKick   = (spin.skiKick  || 0) * Math.pow(peak, 1.2) * (1 - open);
+    // ★v8.46 バックスクラッチャーは板をつかまない（グラブを選んでも、両手は上のまま。DD の足し算は変えない）
     // ★v7.0 グラブ。掴んだら着地入力まで保つので peak では出し入れしない
     // ★kind が無い技（バックフル）は姿勢を変えない。掴んだ判定だけが立つ
-    airGrab   = (air.bonusOn && air.bonusKind ? fvGrabEase(air.trick, air.bonusKind, air.grabT) : 0) * (1 - open);
+    airGrab   = (air.bonusOn && air.bonusKind && air.trick !== 'backScr' ? fvGrabEase(air.trick, air.bonusKind, air.grabT, true) : 0) * (1 - open);
     /* ★v7.3 ダブル。タップを境に 1 つ目の技から 2 つ目の技へ入れ替える。
        grabT が 0→1 と進むので、そのまま持ち替えの進み具合として使える。
        ★1 つ目を消しながら 2 つ目を出すこと。重ねると何をしているか読めない */
@@ -6900,13 +6909,12 @@ var FV_LOOK = {
   dblFull:  { layout: true, armsIn: true, flipTilt: 17.5, dwell: 1.8 },
   // offAxis：体を横へ倒す最大の角度（＋で頭が画面の左）
   /* ★v8.19 W杯（Ruka 2026-12-12 男子決勝）の第2エアを前から撮った映像に合わせた形（城さん OK 2026-12-16）。
-     頭が腰より下まで倒れ、板は × に交差、膝は抱え込みすぎない。
-     grabPlain：グラブしている間は v8.17 までの形（板をそろえて抱え込む）に戻す。× のままだと手が板から離れる（grabs に形があるグラブ＝コーク 1080 の JAPAN には使わない） */
+     頭が腰より下まで倒れ、板は × に交差、膝は抱え込みすぎない。 */
   /* ★v8.24 JAPAN：城さんの動画（W杯の第2エア、2026-12-16）に合わせた形。右手で左の板のテール寄りを背中側でつかみ、板を体とほぼ平行まで引く。
      fold＝つかんだ側の膝を折ってかかとをお尻へ寄せる量、free＝反対の脚を伸ばす量（m） */
-  cork1080: { offAxis: 132, leanPow: 0.9, tuckHold: true, bend: 0.6, cross: 0.8, grabPlain: true,
+  cork1080: { offAxis: 132, leanPow: 0.9, tuckHold: true, bend: 0.6, cross: 0.8,
              grabs: { japan: { bend: 0.60, cross: 0.35, pull: 1.15, hand: 1, ski: 0, d: -0.55, behind: true, quick: true, fold: 1, free: 0.28 } } },
-  cork1440: { offAxis: 132, leanPow: 0.9, tuckHold: true, bend: 0.6, cross: 0.8, grabPlain: true },
+  cork1440: { offAxis: 132, leanPow: 0.9, tuckHold: true, bend: 0.6, cross: 0.8 },
   /* ★v8.12 コーク 720（グラブなしのとき）：城さんのウォータージャンプの動画（2026-09-29、正面・横）に合わせた形。
      体を横へ倒しながら、逆さの斜め（頭が左下）まで大きく倒して回る。膝は軽く曲げるだけ（抱え込まない）。
      逆さのあたりで板が × に交差し、片腕はストックごと外へ伸ばす。
@@ -6924,10 +6932,24 @@ var FV_LOOK = {
                tail: { bend: 0.80, cross: 1.00, pull: 0.30, hand: 1, ski: 1, d: -0.55 },
                japan:{ bend: 0.25, cross: 0.00, pull: 0.45, hand: 1, ski: 0, d: -0.30, behind: true, quick: true, fold: 1, fy: 0.26, fz: 0.32, free: 0.20, kick: 0.30, out: 0.14, other: 0.45, body: -0.26 } } }
 };
+/* ★v8.46 動画に合わせた形（FV_LOOK の grabs）が無いグラブの形【叩き台】。どれも手が板に届き、腕が伸びすぎない所まで脚を引き寄せる。
+   項目は FV_LOOK の grabs と同じ。pike：y・z＝腰から足までの下・前（m）、ski＝板先を上げる角度、other＝反対の板を戻す角度、body＝上体の前傾。
+   side＝板の外側の縁へ手をずらす量、both＝両手でそれぞれの板。「いつもの」視点は今までの絵のまま */
+var FV_GRAB = (function(){
+  var tuned = function(t, k){ return FV_LOOK[t].grabs[k]; }, O = Object.assign;
+  var safety = { bend: 0.60, cross: 0.10, pull: 0, hand: 1, ski: 1, d: -0.06, side: 0.05, quick: true, pike: { y: 0.30, z: 0.22, ski: 0.25, other: 0, body: 0.62 } };
+  var tail   = { bend: 0.60, cross: 0.35, pull: 0.55, hand: 1, ski: 1, d: -0.55, quick: true, pike: { y: 0.48, z: -0.06, ski: -0.20, other: 0.10, body: -0.05 } };
+  var truck  = { bend: 0.60, cross: 0, pull: 0, hand: 1, ski: 1, d: 0.50, side: 0.05, both: true, quick: 1.5, pike: { y: 0.29, z: 0.93, ski: 1.42, other: 0, body: 0.62 } };   // 膝を伸ばし、脚を前へ出して板先を立てる（城さん 2026-12-24）
+  var up = { mute: tuned('cork720', 'mute'), safety: safety, japan: O({}, tuned('cork720', 'japan'), { free: 0.05 }), tail: tail, truck: truck };
+  return {
+    '360': up, loop: up, cork720: up, cork1080: up, cork1440: O({}, up, { japan: tuned('cork1080', 'japan') })
+  };
+})();
+function fvGrabOf(trick, kind){ var l = FV_LOOK[trick], t = FV_GRAB[trick]; return (l && l.grabs && l.grabs[kind]) || (t && t[kind]) || null; }
 /* ★v8.24 早くつかむグラブ（quick）：タップしてから手が板に届くまでを短く見せる量。描くだけで、判定・採点には使わない */
-function fvGrabEase(trick, kind, t){
-  var lk = FV_LOOK[trick], g = lk && lk.grabs && lk.grabs[kind]; if (!g || !g.quick) return t;
-  var k = Math.min(1, t * 2.5); return k * (2 - k);
+function fvGrabEase(trick, kind, t, tuned){   // tuned：動画に合わせた形だけを早くする（滑走中・「いつもの」視点は今までの動きのまま）
+  var l = FV_LOOK[trick], g = tuned ? l && l.grabs && l.grabs[kind] : fvGrabOf(trick, kind); if (!g || !g.quick) return t;
+  var k = Math.min(1, t * (g.quick === true ? 2.5 : g.quick)); return k * (2 - k);
 }
 function fvGrabHold(g, fr){ return Math.min(1, (g && g.quick ? 7 : 2.2) * Math.sin(Math.PI * fr)); }   // 踏切直後と着地前だけ手を放す
 function fvRotY(q, c, a){ var x = q.xg - c.xg, z = q.z - c.z; q.xg = c.xg + x * Math.cos(a) - z * Math.sin(a); q.z = c.z + x * Math.sin(a) + z * Math.cos(a); }
@@ -7004,7 +7026,7 @@ function fvSkier(){
   var sb = fvStumble(), buck = 0;                          // ★v8.43 ミスの突き上げは fvStumble の形で見せる
   var air = activeAir(G.playerD), airH = 0, sp = 0, other = null, tk = 0;
   var ix = 0, kz = 0, bs = 0, safety = 0;
-  var spin = null, tuck = 0, gAmt = 0, gKind = null;   // ★v8.7 グラブの量と種類   // ★段階2 ② 回る技   // ★段階2 ① アイアンクロス・コザック・バックスクラッチャー（SAFETY）の形の量 0〜1
+  var spin = null, tuck = 0, gAmt = 0, gKind = null, gsA = null, gmA = 0;   // ★v8.7 グラブの量と種類   // ★段階2 ② 回る技   // ★段階2 ① アイアンクロス・コザック・バックスクラッチャー（SAFETY）の形の量 0〜1
   if (air) {
     if (air.stage === 'takeoff' && !(air.setResult && air.setResult !== 'none')) {
       tk = Math.min(1, clamp((G.playerD - air.dTakeoff) / (air.dLip - air.dTakeoff), 0, 1) / 0.5) * 0.45;
@@ -7021,9 +7043,8 @@ function fvSkier(){
         ix = pk * (1 - kz);
       }
       else if (air.trick === 'backScr') {
-        // バックスクラッチャー：膝を前へ曲げ、板のテールを背中側へ跳ね上げる。SAFETY は手で板をつかむ
+        // バックスクラッチャー：膝を前へ曲げ、板のテールを背中側へ跳ね上げる。★v8.46 板はつかまず、グラブを選んでも両手は上のまま（城さん 2026-12-24）
         bs = pk;
-        gAmt = (air.bonusOn && air.bonusKind) ? clamp(air.grabT, 0, 1) * (1 - open) : 0; gKind = air.bonusKind;   // ★v8.7
       }
       else if (FV_SPIN_TRICKS[air.trick]) {
         var sd = AIR_SPIN[air.trick] || {}, mx = Math.max(sd.flip || 0, sd.yaw || 0, 1e-6);
@@ -7034,22 +7055,19 @@ function fvSkier(){
         if (FV_LOOK[air.trick] && FV_LOOK[air.trick].tuckHold) tuck = Math.min(1, 1.8 * Math.sin(Math.PI * fr)) * (1 - open);   // ★v8.9 空中ではずっと抱え込む
         spin.fr = fr; spin.open = open;
         gAmt = (air.bonusOn && air.bonusKind) ? fvGrabEase(air.trick, air.bonusKind, clamp(air.grabT, 0, 1)) * (1 - open) : 0; gKind = air.bonusKind;   // ★v8.7
-        var lk0 = FV_LOOK[air.trick];
-        if (lk0 && lk0.bend !== undefined) {               // ★v8.12 膝は軽く曲げるだけ ★v8.13 MUTE ではもっと抱える（gm＝つかんだ量）
+        var lk0 = FV_LOOK[air.trick], gs0 = fvGrabOf(air.trick, gKind);   // ★v8.14 動画に合わせたグラブ ★v8.46 ほかのグラブも
+        gsA = gs0; gmA = gs0 ? gAmt : 0;
+        if (lk0 && lk0.bend !== undefined) {               // ★v8.12 膝は軽く曲げるだけ ★v8.13 MUTE ではもっと抱える（gmA＝つかんだ量）
           spin.gw = 1;
-          var gs0 = lk0.grabs && lk0.grabs[gKind];         // ★v8.14 動画に合わせたグラブ（MUTE・TAIL）
-          spin.gm = gs0 ? gAmt : 0;
-          tuck *= lk0.bend + ((gs0 ? gs0.bend : lk0.bend) - lk0.bend) * spin.gm;
-          if (lk0.grabPlain && !gs0) tuck = Math.min(1, tuck * (1 + (1 / lk0.bend - 1) * gAmt));   // ★v8.19
+          tuck *= lk0.bend + ((gs0 ? gs0.bend : lk0.bend) - lk0.bend) * gmA;
         }
       }
       else other = air.trick;
     }
   }
   var gTy = gAmt > 0 ? CONFIG.grabTypes[gKind] : null;
-  var gFold = (spin && FV_LOOK[spin.trick] && FV_LOOK[spin.trick].grabs && FV_LOOK[spin.trick].grabs[gKind]) || null;
-  if (gFold && !gFold.fold) gFold = null;                        // 片脚だけ折るグラブ（コーク 720・1080 の JAPAN）
-  if (gTy && gTy.tuck && !gFold) tuck = Math.max(tuck, gAmt * gTy.tuck);   // ★v8.7 JAPAN・TAIL・TRUCK DRIVER は抱え込む
+  var gFr = spin ? spin.fr : 0.5, gFold = gsA && gsA.fold ? gsA : null;   // ★v8.46                        // 片脚だけ折るグラブ（コーク 720・1080 の JAPAN）
+  if (gTy && gTy.tuck && !gFold && !(gsA && gsA.pike)) tuck = Math.max(tuck, gAmt * gTy.tuck);   // ★v8.7 JAPAN・TAIL・TRUCK DRIVER は抱え込む
   if (airH > 0.05) { var rg = clamp(airH / 0.6, 0, 1); footX += (torX - footX) * rg; hipX += (torX - hipX) * rg; }
   var lean = clamp(p.lean, -1, 1);
   // 足の幅：見本の動画のように両脚をそろえる（v8.3）。MISS の突き上げでは少し開く
@@ -7092,16 +7110,15 @@ function fvSkier(){
   });
   var foldW = 0;
   if (gFold && airH > 0.05) {   // つかんだ側はかかとをお尻へ、反対の脚は伸ばす
-    foldW = (spin.gm || 0) * fvGrabHold(gFold, spin.fr);
+    foldW = gmA * fvGrabHold(gFold, gFr);
     var fG = gFold.ski === 0 ? fL : fR, fF = gFold.ski === 0 ? fR : fL;
     fG.y += (hip.y - (gFold.fy || 0.36) - fG.y) * foldW * gFold.fold; fG.z += (hip.z - (gFold.fz || 0.38) - fG.z) * foldW * gFold.fold;
     fF.y -= gFold.free * foldW;
     fF.z += (gFold.kick || 0) * foldW; fF.xg += (gFold.ski === 0 ? 1 : -1) * (gFold.out || 0) * foldW;   // 伸ばした脚を前・外へ蹴り出す
   }
-  var gPike = (spin && airH > 0.05 && FV_LOOK[spin.trick] && FV_LOOK[spin.trick].grabs && FV_LOOK[spin.trick].grabs[gKind]) || null, pikeW = 0;
-  gPike = gPike && gPike.pike;
-  if (gPike) {   // コーク 720 の MUTE：両脚を体の前へ出し、板の先を顔の方へ向ける
-    pikeW = (spin.gm || 0) * fvGrabHold(FV_LOOK[spin.trick].grabs[gKind], spin.fr);
+  var gPike = (airH > 0.05 && gsA && gsA.pike) || null, pikeW = 0;
+  if (gPike) {   // コーク 720 の MUTE（★v8.46 ほかのグラブも）：両脚を体の前へ出し、板の先を顔の方へ向ける
+    pikeW = gmA * fvGrabHold(gsA, gFr);
     [fL, fR].forEach(function(f){ f.y += (hip.y - gPike.y - f.y) * pikeW; f.z += (hip.z + gPike.z - f.z) * pikeW; });
   }
   // 上体：前へ少し倒す。吸収で少し深く、MISS で後ろへのけぞる
@@ -7189,14 +7206,13 @@ function fvSkier(){
   }
   // ★v8.13 コーク 720 の × の量（MUTE では強く）と、つかんだ左の板を引き寄せる量
   var xwC = 0, pullL = 0, muteW = 0;
-  if (look && look.cross && airH > 0.05) {
-    var gs = look.grabs && look.grabs[gKind], gm = gs ? (spin.gm || 0) : 0, crossM = gs ? gs.cross : look.cross;
-    xwC = (look.cross + (crossM - look.cross) * gm) * Math.pow(Math.sin(Math.PI * spin.fr), 1.5) * (1 - spin.open);
-    if (gs && gs.hold) xwC += (gs.cross * Math.min(1, gs.hold * Math.sin(Math.PI * spin.fr)) * (1 - spin.open) - xwC) * gm;
-    if (look.grabPlain && !gs) xwC *= 1 - gAmt;              // ★v8.19
-    if (gs) { muteW = gm * fvGrabHold(gs, spin.fr); pullL = -(gs.d >= 0 ? 1 : -1) * gs.pull * muteW; }   // 着地前には手を放す。前をつかめば板先が上、テールなら板先が下
+  if (airH > 0.05 && ((look && look.cross) || gsA)) {
+    var gs = gsA, gm = gmA, lc = (look && look.cross) || 0, crossM = gs ? gs.cross : lc, gOp = spin ? 1 - spin.open : 1;
+    xwC = (lc + (crossM - lc) * gm) * Math.pow(Math.sin(Math.PI * gFr), 1.5) * gOp;
+    if (gs && gs.hold) xwC += (gs.cross * Math.min(1, gs.hold * Math.sin(Math.PI * gFr)) * gOp - xwC) * gm;
+    if (gs) { muteW = gm * fvGrabHold(gs, gFr); pullL = -(gs.d >= 0 ? 1 : -1) * gs.pull * muteW; }   // 着地前には手を放す。前をつかめば板先が上、テールなら板先が下
   }
-  if (muteW > 0) {   // 左腕はストックごと外へ
+  if (muteW > 0 && !gsA.both) {   // 左腕はストックごと外へ
     var oL = { xg: shL.xg - 0.55, y: sho.y - 0.02, z: sho.z + 0.06 };
     hands[0] = { xg: hands[0].xg + (oL.xg - hands[0].xg) * muteW, y: hands[0].y + (oL.y - hands[0].y) * muteW, z: hands[0].z + (oL.z - hands[0].z) * muteW };
   }
@@ -7212,23 +7228,13 @@ function fvSkier(){
     var hdn = [ { xg: hip.xg - 0.16, y: hip.y - 0.30, z: hip.z + 0.30 }, { xg: hip.xg + 0.16, y: hip.y - 0.22, z: hip.z + 0.34 } ];
     for (var kh = 0; kh < 2; kh++) hands[kh] = { xg: hands[kh].xg + (hdn[kh].xg - hands[kh].xg) * kz, y: hands[kh].y + (hdn[kh].y - hands[kh].y) * kz, z: hands[kh].z + (hdn[kh].z - hands[kh].z) * kz };
   }
-  // ★v8.7 グラブの手（z＋ がトップ側）。MUTE・SAFETY は v8.6 と同じ位置。JAPAN・TAIL・TRUCK DRIVER は仮
-  function grabHand(hi, to){ var h0 = hands[hi]; hands[hi] = { xg: h0.xg + (to.xg - h0.xg) * gAmt, y: h0.y + (to.y - h0.y) * gAmt, z: h0.z + (to.z - h0.z) * gAmt }; }
+  // ★v8.7 グラブの手
   if (gTy) {
-    var gsH = (muteW > 0 && look && look.grabs) ? look.grabs[gKind] : null;
-    if (gsH) {                                                                                   // ★v8.13 MUTE ★v8.14 TAIL：つかむ板の上の点へ手を持っていく
-      var gd = gsH.d, gp = pullL - (pikeW > 0 ? gPike.ski * pikeW : 0), ga = gsH.ski === 0 ? xwC : -xwC, gf = gsH.ski === 0 ? fL : fR;
-      var gt1 = { xg: gf.xg + Math.sin(ga) * gd * Math.cos(gp), y: gf.y + (gd >= 0 ? 0.10 * gd / 0.88 : 0.02 * gd / 0.80) - gd * Math.sin(gp) + 0.04, z: gf.z + Math.cos(ga) * gd * Math.cos(gp) }, h1 = hands[gsH.hand];
-      hands[gsH.hand] = { xg: h1.xg + (gt1.xg - h1.xg) * muteW, y: h1.y + (gt1.y - h1.y) * muteW, z: h1.z + (gt1.z - h1.z) * muteW };
-    }
-    else if (gKind === 'mute') grabHand(0, { xg: fRa.xg - 0.05, y: fRa.y + 0.10, z: fRa.z + 0.25 });   // 左手で右の板の前
-    if (gKind === 'safety') grabHand(1, { xg: fRa.xg + 0.12, y: fRa.y + 0.05, z: fRa.z + 0.10 });   // 右手で右の板
-    if (gKind === 'japan' && !gsH) grabHand(0, { xg: fRa.xg + 0.02, y: fRa.y + 0.16, z: fRa.z + 0.16 });   // 左手で右の板（抱え込んで引き寄せる）
-    if (gKind === 'tail' && !gsH) grabHand(1, { xg: fRa.xg + 0.12, y: fRa.y + 0.10, z: fRa.z - 0.38 });   // 右手で右の板のテール
-    if (gKind === 'truck') {                                                                     // 両手でそれぞれの板のトップ
-      grabHand(0, { xg: fLa.xg - 0.06, y: fLa.y + 0.08, z: fLa.z + 0.42 });
-      grabHand(1, { xg: fRa.xg + 0.06, y: fRa.y + 0.08, z: fRa.z + 0.42 });
-    }
+    if (gsA) (gsA.both ? [0, 1] : [gsA.hand]).forEach(function(hi){                              // ★v8.13 MUTE ★v8.14 TAIL ★v8.46 全部：つかむ板の上の点へ手を持っていく
+      var sk = gsA.both ? hi : gsA.ski, gd = gsA.d, gp = pullL - (pikeW > 0 ? gPike.ski * pikeW : 0), ga = sk === 0 ? xwC : -xwC, gf = sk === 0 ? fL : fR;
+      var gt1 = { xg: gf.xg + Math.sin(ga) * gd * Math.cos(gp) + (hi ? 1 : -1) * (gsA.side || 0), y: gf.y + (gd >= 0 ? 0.10 * gd / 0.88 : 0.02 * gd / 0.80) - gd * Math.sin(gp) + 0.04, z: gf.z + Math.cos(ga) * gd * Math.cos(gp) }, h1 = hands[hi];
+      hands[hi] = { xg: h1.xg + (gt1.xg - h1.xg) * muteW, y: h1.y + (gt1.y - h1.y) * muteW, z: h1.z + (gt1.z - h1.z) * muteW };
+    });
   }
   elbows = [ { xg: (shL.xg + hands[0].xg) / 2 - 0.10, y: (shL.y + hands[0].y) / 2 - 0.04, z: (shL.z + hands[0].z) / 2 - 0.02 },
              { xg: (shR.xg + hands[1].xg) / 2 + 0.10, y: (shR.y + hands[1].y) / 2 - 0.04, z: (shR.z + hands[1].z) / 2 - 0.02 } ];
@@ -7238,7 +7244,7 @@ function fvSkier(){
     if (plant > 0 && hi === pside && !(gk > 0)) tip = { xg: h.xg + (hi ? 0.10 : -0.10), y: fvGround(h.xg, zs + 0.95), z: zs + 0.95 };
     else if (airH > 0.05) {
       tip = { xg: h.xg + (hi ? 0.35 : -0.35), y: h.y - 0.85, z: h.z - 0.55 };
-      var aw = hi === 1 ? armW * (1 - muteW) : muteW, shX = hi === 1 ? shR : shL;   // ★v8.13 MUTE では右手は板、左腕が外
+      var aw = hi === 1 ? armW * (1 - muteW) : (gsA && gsA.both ? 0 : muteW), shX = hi === 1 ? shR : shL;   // ★v8.13 MUTE では右手は板、左腕が外
       if (aw > 0) {                                    // ★v8.12 肩→手の向きへまっすぐ（動画どおり）
         var ex = h.xg - shX.xg, ey = h.y - shX.y, ez = h.z - shX.z, el = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1;
         var t2 = { xg: h.xg + ex / el * 1.0, y: h.y + ey / el * 1.0, z: h.z + ez / el * 1.0 };
@@ -7266,7 +7272,7 @@ function fvSkier(){
   var heads = [hd0 - 0.30 * sp + 0.75 * ix, hd0 + 0.30 * sp - 0.75 * ix];
   var skiPitch = 1.25 * bs - 1.15 * kz - (pikeW > 0 ? gPike.ski * pikeW : 0);
   if (kz > 0) { heads[0] -= 0.35 * kz; heads[1] += 0.35 * kz; }
-  if (look && look.cross && airH > 0.05) {   // ★v8.12 コーク 720：逆さのあたりで板が × に交差（左の板の先が右へ）
+  if (xwC) {   // ★v8.12 コーク 720：逆さのあたりで板が × に交差（左の板の先が右へ）
     heads[0] += xwC; heads[1] -= xwC;                // ★v8.13 量は上で計算（MUTE では強く）
   }   // コザック：板先を上に向けて V に開く   // ＋＝板先が下（バックスクラッチャー）、−＝板先が上（コザック）   // 板の向き：前から見るとコブの面に沿って寝て見えるので、振りは ±16° までにする
   [fL, fR].forEach(function(f, idx){
@@ -7274,7 +7280,7 @@ function fvSkier(){
     var tipZ = f.z + cz * 0.88, tailZ = f.z - cz * 0.80, tipX = f.xg + sx * 0.88, tailX = f.xg - sx * 0.80;
     var yT, yB;
     if (airH > 0.05) {
-      var gsk = (look && look.grabs && look.grabs[gKind]) ? look.grabs[gKind].ski : 0;
+      var gsk = gsA ? gsA.ski : 0;
       var sp2 = skiPitch + (idx === gsk ? pullL : (pikeW > 0 ? gPike.other * pikeW : gFold ? (gFold.other || 0) * foldW : 0));   // ★v8.13 MUTE：つかんだ板を体の方へ引く ★v8.14 TAIL は右の板のテールを引き上げる
       var cp = Math.cos(sp2), spp = Math.sin(sp2);
       tipZ = f.z + cz * 0.88 * cp; tailZ = f.z - cz * 0.80 * cp; tipX = f.xg + sx * 0.88 * cp; tailX = f.xg - sx * 0.80 * cp;
@@ -7288,9 +7294,9 @@ function fvSkier(){
              shadowX: footX, groundY: (airH > 0.05 ? fvBase(zs) : Math.min(gL, gR)) };
   // ★段階2 ② 回る技：体全体（板・ストックを含む）を体の中心まわりに回す。向きと軸は FV_SPIN_DIR（仮）
   st.facing = 1; st.fwd = [0, 0, 1];
-  var gq = (muteW > 0.9 && look.grabs[gKind].quick) ? look.grabs[gKind] : null;
+  var gq = (muteW > 0.9 && gsA.quick && !gsA.both) ? gsA : null;
   st.grip = gq ? { hand: gq.hand, ski: gq.ski } : null;        // 指が板を握っている絵を描く
-  st.behindArm = (muteW > 0.3 && look.grabs[gKind].behind) ? look.grabs[gKind].hand : -1;   // JAPAN：脚の後ろを通す腕
+  st.behindArm = (muteW > 0.3 && gsA.behind) ? gsA.hand : -1;   // JAPAN：脚の後ろを通す腕
   if (spin) {
     var ctr = { xg: hip.xg, y: hip.y + 0.25, z: hip.z };
     var pts = [hip, sho, head, shL, shR, hpL, hpR, knL, knR, fLa, fRa].concat(hands, elbows);
