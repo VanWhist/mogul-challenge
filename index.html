@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.44 -->
+<!-- MOGUL CHALLENGE v8.45 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -998,6 +998,7 @@ var CONFIG = {
   upperBodyFixed:   true,   // 上体をフォールライン側に固定し、脚だけ振る
   turnKneeFlex:     0,      // ★v8.15 前から見る視点：コブで脚を振り切ったとき脚を縮める量（m）。★v8.16 0（腰が下がって頭が上下に揺れたため）
   turnKneeDir:      { inn: 0.50, up: 0.80 },   // ★v8.44 膝を突き出す向き（前を 1 としたとき、ターンの内側・上へ）。腿とすねの長さは保つ
+  turnAbsorb:       { hip: [0.93, 0.89], body: [0.52, 0.32] },   // ★v8.45 コブの吸収と伸ばし（リプレイ）。[谷＝脚を伸ばす所, コブの上＝脚をたたむ所] の、斜面から腰までの高さ（m）と上体の前傾（rad）
   turnHip:          { side: 0.14, back: 0.28, body: 0.07, lift: 0.45 },   // ★v8.44 腰を足の側へ寄せる量・後ろへ引く量、上体を足の側へ寄せる量（m）。lift＝引いた分だけ腰を上げる割合（斜面なので、上げないと画面では頭が下がる）
   turnHand:         { dx: 0.14, dy: -0.48, dz: 0.28 },   // ★v8.15 同じく、両手の位置（肩から。胸の高さで体の前・少し外）
   torsoFollow:      0.10,   // 上体が横移動に追従する割合（0=完全固定）
@@ -6975,6 +6976,17 @@ function fvStumble(){
   o.sum = Math.min(1, o.fwd + o.back + o.leg[0] + o.leg[1]);
   return o;
 }
+/* ★v8.45 吸収と伸ばしの効き（0〜1）：コブの並びの中だけ 1。タイミングが甘かった（ok）直後は弱める */
+function fvAbsorbK(z){
+  var near = 0, late = 0;
+  for (var i = 0; i < G.moguls.length; i++) {
+    var m = G.moguls[i], d = Math.abs(m.d / FV.ppm + FV_PEAK_LAG - z); if (d > 6) continue;
+    near = Math.max(near, 1 - ease01((d - 2) / 1.5));
+    var a = m.judged && m.result === 'ok' && m.judgedAt >= 0 ? G.time - m.judgedAt : -1;
+    if (a > 0 && a < 0.45) late = Math.max(late, ease01(a / 0.08) * (1 - ease01((a - 0.2) / 0.25)));
+  }
+  return near * (1 - 0.6 * late);
+}
 function fvSkier(){
   var ppm = FV.ppm, p = G.player, zs = G.playerD / ppm + fvFallOff();
   var swing = p.x + p.sway;
@@ -7041,7 +7053,7 @@ function fvSkier(){
   if (airH > 0.05) { var rg = clamp(airH / 0.6, 0, 1); footX += (torX - footX) * rg; hipX += (torX - hipX) * rg; }
   var lean = clamp(p.lean, -1, 1);
   // 足の幅：見本の動画のように両脚をそろえる（v8.3）。MISS の突き上げでは少し開く
-  var feetSep = 0.09 + 0.5 * sp + 0.12 * ix + 0.85 * kz + 0.10 * clamp(buck, 0, 1);
+  var feetSep = 0.09 + 0.5 * sp + 0.12 * ix + 0.995 * kz + 0.10 * clamp(buck, 0, 1);   // ★v8.45 コザックは膝が伸びる所まで足を開く（0.85→0.995）
   var fz = zs + 0.22 * ix - 0.55 * bs;                 // アイアンクロスは足を前へ、バックスクラッチャーは後ろへ
   var fL = { xg: footX - feetSep, z: fz }, fR = { xg: footX + feetSep, z: fz };
   var gL = fvGround(fL.xg, zs), gR = fvGround(fR.xg, zs);
@@ -7071,6 +7083,10 @@ function fvSkier(){
   if (swN > 0) { hipX += (fx > 0 ? 1 : -1) * CONFIG.turnHip.side * swN;  torX += (fx > 0 ? 1 : -1) * CONFIG.turnHip.body * swN; }  // ★v8.44
   var hip = { xg: hipX - sb.side * 0.05, y: feetY + L, z: zs - 0.06 - 0.10 * Math.max(c, 0) + 0.10 * sb.fwd - 0.26 * sb.back };
   hip.z -= CONFIG.turnHip.back * swN; hip.y += CONFIG.turnHip.back * CONFIG.turnHip.lift * swN; var camOff = swN > 0 ? (fx > 0 ? 1 : -1) * CONFIG.turnHip.side * swN : 0;   // ★v8.44 腰を寄せた分（カメラはこれを追わない）
+  /* ★v8.45 吸収と伸ばし：腰の高さを斜面からほぼ一定にし、足の下の雪が上がった分だけ脚をたたみ、下がった分だけ伸ばす。
+     上体は、たたむ所で起こし、伸ばす所で少し前へ倒して、頭の高さをそろえる。タイミングが甘いとき（ok）・ミス・転倒・エアの前後・コブの無い所は、今までの形へなめらかに戻す */
+  var abW = fx !== null && airH <= 0.05 && LOOK.pose ? groundK() * fk * (1 - sb.sum) * fvAbsorbK(zs) : 0, abR = ease01((feetY - fvBase(zs) - 0.06) / 0.31), abC = CONFIG.turnAbsorb;
+  if (abW > 0) hip.y += (fvBase(zs) + abC.hip[0] + (abC.hip[1] - abC.hip[0]) * abR - hip.y) * abW;
   [fL, fR].forEach(function(f, j){                         // 跳ねた足は外・後ろへ浮く
     var q = sb.leg[j]; f.up = 0.24 * q; f.y += f.up; f.xg += (j ? 1 : -1) * (0.34 * q + 0.07 * (sb.fwd + sb.back)); f.z += -0.26 * q + (j ? 0.10 : -0.06) * (sb.fwd - sb.back);
   });
@@ -7091,6 +7107,7 @@ function fvSkier(){
   // 上体：前へ少し倒す。吸収で少し深く、MISS で後ろへのけぞる
   var gk = (LOOK.pose && airH <= 0.05) ? groundK() * (1 - clamp(buck, 0, 1)) : 0;   // ★v8.42 雪の上の構え
   var pitch = 0.20 + 0.22 * Math.max(c, 0) - 0.55 * buck + 0.26 * gk;
+  if (abW > 0) pitch += (abC.body[0] + (abC.body[1] - abC.body[0]) * abR - pitch) * abW;   // ★v8.45
   if (airH > 0.05) pitch = 0.08 + 0.25 * kz + 0.10 * ix;
   if (pikeW > 0) pitch += gPike.body * pikeW;
   if (foldW > 0) pitch += (gFold.body || 0) * foldW;
@@ -7107,7 +7124,7 @@ function fvSkier(){
   function knee(hp, f){
     var dx = f.xg - hp.xg, dy = f.y - hp.y, dz = f.z - hp.z, D = Math.sqrt(dx * dx + dy * dy + dz * dz);
     var seg = 0.48, k = Math.sqrt(Math.max(0, seg * seg - D * D / 4));
-    return { xg: (hp.xg + f.xg) / 2 + (f.xg - hp.xg) * 0.08, y: (hp.y + f.y) / 2, z: (hp.z + f.z) / 2 + k };
+    return { xg: (hp.xg + f.xg) / 2 + (f.xg - hp.xg) * 0.08 * (1 - kz), y: (hp.y + f.y) / 2, z: (hp.z + f.z) / 2 + k };
   }
   var fLa = { xg: fL.xg, y: fL.y + 0.06, z: fL.z }, fRa = { xg: fR.xg, y: fR.y + 0.06, z: fR.z };
   var knL = knee(hpL, fLa), knR = knee(hpR, fRa);
