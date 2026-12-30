@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.47.2 -->
+<!-- MOGUL CHALLENGE v8.49 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -546,6 +546,22 @@
   #trickNote:not(:empty){background:rgba(255,255,255,.93);border-radius:6px;}   /* 長い説明が木に重なるため */
   /* グラブの小窓 */
   #grabPop{background:#fff;border-color:rgba(20,60,105,.20);color:#0f2744;} #grabPop .gpHead{color:#2b4c70;} #grabPop .gItem{border-color:rgba(20,60,105,.20);color:#0f2744;} #grabPop .gItem.lock{opacity:1;color:#3a5979;background:rgba(233,241,248,.92);} #grabPop .gItem.on{background:#1667c8;border-color:#1667c8;color:#fff;}
+  /* ===== ★v8.49 言語（§19.11）===== 日本語のときは、右上の言語ボタンが増えるだけ */
+  :lang(ko) body,:lang(ko) #stage{font-family:"Helvetica Neue",Arial,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;}
+  :lang(zh) body,:lang(zh) #stage{font-family:"Helvetica Neue",Arial,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;}
+  .langBtn{position:absolute;top:6px;right:6px;z-index:1;display:flex;align-items:center;gap:4px;min-height:26px;padding:0 9px;
+    border:1px solid rgba(20,60,105,.20);background:rgba(255,255,255,.90);color:#0f2744;font-size:10px;letter-spacing:.02em;}
+  .langBtn::before{content:'';position:absolute;inset:-6px -6px -12px -12px;}   /* 押せる範囲だけ広げる */
+  .langBtn svg{width:12px;height:12px;display:block;}
+  #langBg{position:absolute;inset:0;z-index:8;}
+  #langPop{position:absolute;z-index:9;top:38px;right:6px;width:224px;padding:8px;border-radius:12px;box-sizing:border-box;background:#fff;
+    display:grid;grid-template-columns:1fr 1fr;gap:5px;border:1px solid rgba(20,60,105,.20);box-shadow:0 8px 24px rgba(0,0,0,.45);}
+  #langPop.hidden,#langBg.hidden{display:none;}
+  #langPop button{min-height:44px;font-size:12px;letter-spacing:.02em;color:#0f2744;border-color:rgba(20,60,105,.20);}
+  #langPop button.on{background:#1667c8;border-color:#1667c8;color:#fff;}
+  /* 狭い・低い画面では、題字に重ならないよう地球の印だけにする */
+  #stage.narrow .langBtn span,#stage.shortres .langBtn span{display:none;}
+  #stage.narrow .langBtn,#stage.shortres .langBtn{padding:0 6px;}
 </style>
 </head>
 <body>
@@ -674,6 +690,7 @@
       <button class="bigbtn ghost sm" id="btnHelp" type="button">HELP</button>
       <button class="bigbtn ghost sm" id="btnSound" type="button">♪ ON</button>
     </div>
+    <button class="langBtn" type="button" aria-haspopup="true" aria-label="Language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3.4 3 3.4 16 0 19M12 2.5c-3.4 3-3.4 16 0 19"/></svg><span></span></button>
     <div class="spBand" id="spTitle"></div>
     <div class="resNote">← / A ・ → / D ／ 画面左右タップ</div>
   </div>
@@ -705,6 +722,7 @@
       <button class="bigbtn ghost sm" id="btnTourHelp" type="button">HELP</button>
       <button class="bigbtn ghost sm" id="btnSound2"   type="button">♪ ON</button>
     </div>
+    <button class="langBtn" type="button" aria-haspopup="true" aria-label="Language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3.4 3 3.4 16 0 19M12 2.5c-3.4 3-3.4 16 0 19"/></svg><span></span></button>
     <div class="spBand" id="spTour"></div>
   </div>
 
@@ -718,6 +736,8 @@
   <!-- ★v8.6 新しい技が使えるようになった知らせ（重ねて 1 回・3 秒。§32.15） -->
   <div id="ptNotice" class="hidden"></div>
   <div id="grabPopBg" class="hidden"></div>
+  <div id="langBg" class="hidden"></div>
+  <div id="langPop" class="hidden"></div>
   <div id="grabPop" class="hidden"></div>
 
   <div id="tutSide"></div>
@@ -880,6 +900,245 @@
 
 <script>
 'use strict';
+
+/* =========================================================================
+   ★v8.49 言語（§19.11）
+   ・日本語の文がそのままキー。TX('日本語の文') は、日本語のときはその文を、ほかの言語のときは表の訳を返す
+   ・{0} {1} … には数字や技の名前が入る。訳の表に無い文は日本語のまま出す（遊べなくはしない）
+   ・決める順：URL の ?lang= → 本人が選んだ言語 → 端末の言語 → 英語
+   ・技名・判定・HUD の英語、開発者向けの表示は訳さない。言語は計測（§19.10）に送らない
+   ========================================================================= */
+var LANGS = [['ja','日本語'],['en','English'],['fr','Français'],['de','Deutsch'],['it','Italiano'],['fi','Suomi'],['sv','Svenska'],['ko','한국어'],['zh','简体中文']];
+var LANG_KEY = 'mogulChallenge.lang.v1';
+var I18N = { langs:["en", "fr", "fi", "ko", "sv", "de", "it", "zh"],
+  t:{
+    "画面をタップでスキップ":["Tap the screen to skip","Touchez l’écran pour passer","Ohita napauttamalla näyttöä","화면을 탭하면 건너뜁니다","Tryck på skärmen för att hoppa över","Zum Überspringen tippen","Tocca lo schermo per proseguire","点击屏幕跳过"],
+    "残り <b id=\"progLeftV\">{0}</b> コブ":["Moguls left: <b id=\"progLeftV\">{0}</b>","Bosses restantes : <b id=\"progLeftV\">{0}</b>","Kumpareita jäljellä: <b id=\"progLeftV\">{0}</b>","남은 모굴 <b id=\"progLeftV\">{0}</b>개","Pucklar kvar: <b id=\"progLeftV\">{0}</b>","Buckel übrig: <b id=\"progLeftV\">{0}</b>","Gobbe rimaste: <b id=\"progLeftV\">{0}</b>","剩余 <b id=\"progLeftV\">{0}</b> 个雪包"],
+    "▲ AIR {0}（コブなし）":["▲ AIR {0} (no moguls)","▲ AIR {0} (sans bosses)","▲ AIR {0} (ei kumpareita)","▲ AIR {0} (모굴 없음)","▲ AIR {0} (inga pucklar)","▲ AIR {0} (keine Buckel)","▲ AIR {0} (senza gobbe)","▲ AIR {0}（无雪包）"],
+    "（コブなし）":["(no moguls)","(sans bosses)","(ei kumpareita)","(모굴 없음)","(inga pucklar)","(keine Buckel)","(senza gobbe)","（无雪包）"],
+    "← / A ・ → / D ／ 画面左右タップ":["← / A · → / D / tap left or right","← / A · → / D / toucher à gauche ou à droite","← / A · → / D / napauta vasenta tai oikeaa puolta","← / A · → / D / 화면 좌우 탭","← / A · → / D / tryck till vänster eller höger","← / A · → / D / links oder rechts tippen","← / A · → / D / tocca a sinistra o a destra","← / A · → / D / 点击屏幕左右两侧"],
+    "視点：{0}":["View: {0}","Vue : {0}","Näkymä: {0}","시점: {0}","Vy: {0}","Ansicht: {0}","Vista: {0}","视角：{0}"],
+    "いつもの":["Game","Jeu","Peli","기본","Spel","Spiel","Gioco","默认"],
+    "テレビ":["TV","TV","TV","TV","TV","TV","TV","电视"],
+    "ジャッジ":["Judge","Juge","Tuomari","심판","Domare","Jury","Giudice","裁判"],
+    "閉じる":["Close","Fermer","Sulje","닫기","Stäng","Schließen","Chiudi","关闭"],
+    "難易度":["DIFFICULTY","DIFFICULTÉ","VAIKEUSTASO","난이도","SVÅRIGHETSGRAD","SCHWIERIGKEIT","DIFFICOLTÀ","难度"],
+    "初級":["Easy","Facile","Helppo","초급","Lätt","Leicht","Facile","初级"],
+    "中級":["Medium","Moyen","Keskitaso","중급","Medel","Mittel","Medio","中级"],
+    "上級":["Hard","Difficile","Vaikea","상급","Svår","Schwer","Difficile","高级"],
+    "超級":["Expert","Expert","Ekspertti","최상급","Expert","Profi","Esperto","超级"],
+    "コブ間隔は一定。判定もやさしい":["Even spacing, forgiving timing.","Espacement fixe, timing souple.","Tasaiset välit, väljä ajoitus.","모굴 간격이 일정하고 판정도 관대함","Jämnt avstånd, snäll timing.","Gleiche Abstände, leichtes Timing.","Distanza regolare, timing facile.","雪包间距固定，判定宽松"],
+    "中間部が揺らぐ。詰まる区間と開く区間":["Mid-course varies: tight and wide.","Milieu variable : serré ou large.","Keskellä on tiheää ja harvaa.","중간부 간격이 좁아졌다 넓어짐","Mitten varierar: tätt och glest.","Mitte variiert: mal eng, mal weit.","Tratto centrale vario: stretto e largo.","中段有变化，时密时疏"],
+    "全区間で大きく変わる。スピードも速い":["Spacing varies throughout. Faster.","Très variable partout. Plus rapide.","Isot erot läpi radan. Nopeampi.","전 구간 간격이 크게 변하고 빠름","Stora kast överallt. Snabbare.","Überall stark wechselnd. Schneller.","Varia molto ovunque. Più veloce.","全程变化大，速度也快"],
+    "極端に詰まり、極端に開く。最速":["Extremely tight, extremely wide. Fastest.","Très serré ou très large. Le plus rapide.","Hyvin tiheää, hyvin harvaa. Nopein.","극단적으로 좁고 넓음. 최고 속도","Extremt tätt, extremt glest. Snabbast.","Extrem eng, extrem weit. Am schnellsten.","Strettissimo, poi larghissimo. Il più veloce.","极密又极疏，速度最快"],
+    "{0} m 固定":["{0} m fixed","{0} m fixe","{0} m vakio","{0} m 고정","{0} m fast","{0} m fest","{0} m fisso","固定 {0} m"],
+    "{0}〜{1} m":["{0}–{1} m","{0}–{1} m","{0}–{1} m","{0}~{1} m","{0}–{1} m","{0}–{1} m","{0}–{1} m","{0}–{1} m"],
+    "AIR {0} の技":["AIR {0} TRICK","FIGURE AIR {0}","AIR {0} -TEMPPU","AIR {0} 기술","TRICK AIR {0}","TRICK AIR {0}","TRICK AIR {0}","AIR {0} 动作"],
+    "▶ 見本":["▶ DEMO","▶ DÉMO","▶ DEMO","▶ 시범","▶ DEMO","▶ DEMO","▶ DEMO","▶ 示范"],
+    "見本":["DEMO","DÉMO","DEMO","시범","DEMO","DEMO","DEMO","示范"],
+    "とばす":["Skip","Passer","Ohita","건너뛰기","Hoppa över","Überspringen","Salta","跳过"],
+    "<span>コブに合わせて</span> <span>ひざを曲げて</span> <span>吸収する</span>":["<span>Bend your knees</span> <span>with each mogul</span> <span>to absorb it</span>","<span>Pliez les genoux</span> <span>à chaque bosse</span> <span>pour l’absorber</span>","<span>Koukista polvia</span> <span>joka kumpareella</span> <span>ja jousta</span>","<span>모굴에 맞춰</span> <span>무릎을 굽혀</span> <span>흡수합니다</span>","<span>Böj knäna</span> <span>vid varje puckel</span> <span>och absorbera</span>","<span>Beuge die Knie</span> <span>an jedem Buckel</span> <span>und federe ihn ab</span>","<span>Piega le ginocchia</span> <span>su ogni gobba</span> <span>per assorbirla</span>","<span>配合雪包</span> <span>弯曲膝盖</span> <span>吸收冲击</span>"],
+    "あそびかた":["HOW TO PLAY","COMMENT JOUER","PELIOHJEET","플레이 방법","SÅ SPELAR DU","SPIELANLEITUNG","COME SI GIOCA","玩法说明"],
+    "ターン":["TURNS","VIRAGES","KÄÄNNÖKSET","턴","SVÄNGAR","SCHWÜNGE","CURVE","回转"],
+    "エア":["AIR","SAUTS","HYPYT","에어","HOPP","SPRÜNGE","SALTI","空中动作"],
+    "空中のボーナス":["AIR BONUS","BONUS EN L’AIR","ILMABONUS","공중 보너스","LUFTBONUS","BONUS IN DER LUFT","BONUS IN ARIA","空中加分"],
+    "技えらび":["CHOOSING TRICKS","CHOIX DES FIGURES","TEMPUN VALINTA","기술 선택","VÄLJ TRICK","TRICKWAHL","SCELTA DEI TRICK","选择动作"],
+    "バランス":["BALANCE","ÉQUILIBRE","TASAPAINO","밸런스","BALANS","BALANCE","EQUILIBRIO","平衡"],
+    "採点":["SCORING","NOTATION","PISTEYTYS","채점","POÄNG","WERTUNG","PUNTEGGIO","计分"],
+    "コブが<em>判定ライン（点線）に重なった瞬間</em>に、画面の左右を交互にタップ。 早くても遅くても点が下がる。連打しても点にはならない。":["Tap the left and right sides of the screen in turn, <em>the moment a mogul meets the judge line (dotted)</em>. Too early or too late costs points. Mashing earns nothing.","Touchez tour à tour la gauche et la droite de l’écran, <em>au moment où une bosse atteint la ligne de timing (pointillés)</em>. Trop tôt ou trop tard, vous perdez des points. Tapoter sans arrêt ne rapporte rien.","Napauta vuorotellen näytön vasenta ja oikeaa puolta <em>juuri kun kumpare osuu ajoitusviivaan (katkoviiva)</em>. Liian aikainen tai myöhäinen napautus vie pisteitä. Rämpyttämisestä ei saa mitään.","모굴이 <em>판정선(점선)에 겹치는 순간</em> 화면 왼쪽과 오른쪽을 번갈아 탭하세요. 빨라도 늦어도 점수가 깎입니다. 연타해도 득점할 수 없습니다.","Tryck omväxlande till vänster och höger på skärmen <em>precis när en puckel når timinglinjen (prickad)</em>. För tidigt eller för sent kostar poäng. Att trycka hela tiden ger ingenting.","Tippe abwechselnd links und rechts auf den Bildschirm, <em>genau wenn ein Buckel die Wertungslinie (gepunktet) erreicht</em>. Zu früh oder zu spät kostet Punkte. Dauertippen bringt nichts.","Tocca alternando il lato sinistro e destro dello schermo <em>nel momento in cui una gobba raggiunge la linea del timing (tratteggiata)</em>. Troppo presto o troppo tardi fa perdere punti. Toccare a raffica non dà nulla.","在雪包<em>与判定线（虚线）重合的瞬间</em>，左右交替点击屏幕。过早或过晚都会扣分，连点不会得分。"],
+    "エア台の手前の<em>緑の SET ライン</em>でタップして構えを作る（セット）。 <span id=\"helpSetM\"></span>空中で<em>もう1回タップして着地を合わせる</em>。":["Tap at the <em>green SET line</em> just before the jump to get into position (the set). <span id=\"helpSetM\"></span>In the air, <em>tap once more to time your landing</em>.","Touchez à la <em>ligne verte SET</em>, juste avant le tremplin, pour vous placer (le « set »). <span id=\"helpSetM\"></span>En l’air, <em>touchez encore une fois pour caler la réception</em>.","Napauta <em>vihreällä SET-viivalla</em> juuri ennen hyppyriä, niin otat ponnistusasennon (set). <span id=\"helpSetM\"></span>Ilmassa <em>napauta vielä kerran alastulon hetkellä</em>.","점프대 바로 앞의 <em>초록색 SET 라인</em>에서 탭해 자세를 잡습니다(세트). <span id=\"helpSetM\"></span>공중에서 <em>한 번 더 탭해 착지를 맞춥니다</em>.","Tryck vid den <em>gröna SET-linjen</em> strax före hoppet för att göra dig redo (set). <span id=\"helpSetM\"></span>I luften <em>trycker du en gång till för att pricka landningen</em>.","Tippe an der <em>grünen SET-Linie</em> kurz vor der Schanze, um in Position zu gehen (Set). <span id=\"helpSetM\"></span>In der Luft <em>tippst du noch einmal, um die Landung zu treffen</em>.","Tocca sulla <em>linea verde SET</em> poco prima del trampolino per metterti in posizione (set). <span id=\"helpSetM\"></span>In aria <em>tocca ancora una volta per azzeccare l’atterraggio</em>.","在跳台前的<em>绿色 SET 线</em>处点击，做好起跳准备（SET）。<span id=\"helpSetM\"></span>在空中<em>再点击一次，把握落地时机</em>。"],
+    "飛んだ直後に技の名前が出ている間にタップすると成立する。 そのあと、いつも通り着地のタップをする。押さなくてもよい。<br> <em>グラブ（板をつかむ）</em>…360・コーク・ループで使える。 <em>ポイントをためると</em>ミュートから順に使えるようになり、技のボタンを押すと選べる。どの種類でも、上がる DD は同じ。<br> ・<em>ミュート</em>：反対側の板の前をつかむ<br> ・<em>セーフティ</em>：同じ側の板を足元でつかむ<br> ・<em>ジャパン</em>：片膝を曲げ、反対側の板を背中側でつかむ<br> ・<em>テール</em>：同じ側の板の後ろをつかむ<br> ・<em>トラックドライバー</em>：膝を伸ばし、両手で左右の板の前をつかむ<br> バックスクラッチャーでも選べて、DD も同じだけ上がる。ただし両手は上のままで、板はつかまない。<br> <em>ダブル（技が発展する）</em>…アイアンクロスはこちら。タップすると<em>コザック</em>へ変わり、 1本のエアで技を2つ続けたことになる。DD は 0.41 → <em>0.55</em>。<br> <em>ホールド（形を保つ）</em>…バックフルはこちら。<em>グラブではない</em>ので 空中の姿勢は変わらず、DD も上がらない。上がるのは<em>技の完成度（評価点）</em>だけ。<br> スプレッドは両腕を開くことが技なので<em>何もできない</em>。":["Tap while the trick name is showing right after takeoff to earn it. Then tap for the landing as usual. The bonus tap is optional.<br> <em>Grab (hold a ski)</em>: for 360, CORK and LOOP. <em>Collect points</em> to unlock grabs one by one, starting with MUTE, then press a trick button to choose one. Every grab raises the DD by the same amount.<br> · <em>MUTE</em>: grab the front of the opposite ski<br> · <em>SAFETY</em>: grab the same-side ski by your foot<br> · <em>JAPAN</em>: bend one knee and grab the opposite ski behind your back<br> · <em>TAIL</em>: grab the back of the same-side ski<br> · <em>TRUCK DRIVER</em>: legs straight, grab the front of both skis with both hands<br> You can also choose one for BACK SCR, and the DD rises by the same amount, but your hands stay up and do not touch the skis.<br> <em>Double (the trick changes)</em>: this is for IRON X. Tap to turn it into a <em>KOSAK</em>, so you do two tricks in one jump. DD goes from 0.41 to <em>0.55</em>.<br> <em>Hold (keep the shape)</em>: this is for BACK FULL. It is <em>not a grab</em>, so your position in the air does not change and the DD does not rise. Only the <em>quality score</em> goes up.<br> With SPREAD, opening your arms is the trick, so <em>there is no bonus</em>.","Touchez pendant que le nom de la figure s’affiche, juste après le décollage, pour l’obtenir. Touchez ensuite pour la réception comme d’habitude. Ce bonus est facultatif.<br> <em>Grab (saisir un ski)</em> : pour 360, CORK et LOOP. <em>Accumulez des points</em> pour débloquer les grabs un à un, en commençant par MUTE, puis appuyez sur le bouton d’une figure pour en choisir un. Tous augmentent le DD de la même valeur.<br> · <em>MUTE</em> : saisir l’avant du ski opposé<br> · <em>SAFETY</em> : saisir le ski du même côté, près du pied<br> · <em>JAPAN</em> : plier un genou et saisir le ski opposé derrière le dos<br> · <em>TAIL</em> : saisir l’arrière du ski du même côté<br> · <em>TRUCK DRIVER</em> : jambes tendues, saisir l’avant des deux skis à deux mains<br> BACK SCR permet aussi d’en choisir un, avec la même hausse du DD, mais les mains restent en haut et ne touchent pas les skis.<br> <em>Double (la figure change)</em> : c’est pour IRON X. Touchez pour passer au <em>KOSAK</em> : deux figures en un seul saut. Le DD passe de 0.41 à <em>0.55</em>.<br> <em>Hold (garder la position)</em> : c’est pour BACK FULL. <em>Ce n’est pas un grab</em> : la position en l’air ne change pas et le DD n’augmente pas. Seule la <em>note de qualité</em> monte.<br> Pour SPREAD, écarter les bras est la figure elle-même : <em>pas de bonus</em>.","Napauta, kun tempun nimi näkyy heti ponnistuksen jälkeen, niin bonus onnistuu. Napauta sitten alastulossa tavalliseen tapaan. Bonus on vapaaehtoinen.<br> <em>Grab (ota kiinni suksesta)</em>: tempuissa 360, CORK ja LOOP. <em>Kerää pisteitä</em>, niin grabit avautuvat yksi kerrallaan alkaen MUTEsta. Valitse grab painamalla tempun painiketta. Kaikki nostavat DD:tä yhtä paljon.<br> · <em>MUTE</em>: ota kiinni vastakkaisen suksen etuosasta<br> · <em>SAFETY</em>: ota kiinni saman puolen suksesta jalan vierestä<br> · <em>JAPAN</em>: koukista toinen polvi ja ota vastakkaisesta suksesta kiinni selän takaa<br> · <em>TAIL</em>: ota kiinni saman puolen suksen takaosasta<br> · <em>TRUCK DRIVER</em>: jalat suorina, ota molemmin käsin kiinni kummankin suksen etuosasta<br> Grabin voi valita myös BACK SCR -temppuun, ja DD nousee yhtä paljon, mutta kädet pysyvät ylhäällä eivätkä koske suksiin.<br> <em>Tupla (temppu jatkuu)</em>: tämä on IRON X:lle. Napautus muuttaa sen <em>KOSAKiksi</em>, eli teet kaksi temppua yhdessä hypyssä. DD nousee 0.41 → <em>0.55</em>.<br> <em>Hold (pidä asento)</em>: tämä on BACK FULLille. Se <em>ei ole grab</em>, joten asento ilmassa ei muutu eikä DD nouse. Vain <em>laatupisteet</em> nousevat.<br> SPREADissa käsien levitys on itse temppu, joten <em>bonusta ei ole</em>.","도약 직후 기술 이름이 표시되는 동안 탭하면 성공합니다. 그다음 평소처럼 착지 탭을 합니다. 보너스 탭은 하지 않아도 됩니다.<br> <em>그랩(스키 잡기)</em>: 360, CORK, LOOP에서 쓸 수 있습니다. <em>포인트를 모으면</em> MUTE부터 차례로 열리고, 기술 버튼을 누르면 고를 수 있습니다. 어떤 그랩이든 오르는 DD는 같습니다.<br> · <em>MUTE</em>: 반대쪽 스키의 앞을 잡기<br> · <em>SAFETY</em>: 같은 쪽 스키를 발 옆에서 잡기<br> · <em>JAPAN</em>: 한쪽 무릎을 굽히고 반대쪽 스키를 등 뒤에서 잡기<br> · <em>TAIL</em>: 같은 쪽 스키의 뒤를 잡기<br> · <em>TRUCK DRIVER</em>: 무릎을 펴고 양손으로 양쪽 스키의 앞을 잡기<br> BACK SCR에서도 고를 수 있고 DD도 똑같이 오릅니다. 다만 두 손은 위에 둔 채 스키를 잡지 않습니다.<br> <em>더블(기술이 이어짐)</em>: IRON X에 해당합니다. 탭하면 <em>KOSAK</em>으로 바뀌어 한 번의 점프에서 두 가지 기술을 한 것이 됩니다. DD는 0.41 → <em>0.55</em>.<br> <em>홀드(자세 유지)</em>: BACK FULL에 해당합니다. <em>그랩이 아니므로</em> 공중 자세는 그대로이고 DD도 오르지 않습니다. 오르는 것은 <em>기술 완성도(평가점)</em>뿐입니다.<br> SPREAD는 두 팔을 벌리는 것이 기술이라 <em>보너스가 없습니다</em>.","Tryck medan trickets namn visas direkt efter avstampet, så får du bonusen. Tryck sedan vid landningen som vanligt. Bonusen är frivillig.<br> <em>Grab (ta tag i skidan)</em>: för 360, CORK och LOOP. <em>Samla poäng</em> så låses nya grabs upp en i taget, med början på MUTE. Välj en genom att trycka på trickets knapp. Alla höjer DD lika mycket.<br> · <em>MUTE</em>: ta tag framtill på motsatt skida<br> · <em>SAFETY</em>: ta tag i skidan på samma sida, vid foten<br> · <em>JAPAN</em>: böj ena knät och ta tag i motsatt skida bakom ryggen<br> · <em>TAIL</em>: ta tag baktill på skidan på samma sida<br> · <em>TRUCK DRIVER</em>: raka ben, ta tag framtill på båda skidorna med båda händerna<br> Du kan välja en även för BACK SCR, och DD höjs lika mycket, men händerna är kvar uppe och rör inte skidorna.<br> <em>Dubbel (tricket utvecklas)</em>: gäller IRON X. Tryck så blir det en <em>KOSAK</em>, alltså två trick i ett hopp. DD går från 0.41 till <em>0.55</em>.<br> <em>Hold (håll formen)</em>: gäller BACK FULL. Det är <em>ingen grab</em>, så ställningen i luften ändras inte och DD höjs inte. Bara <em>kvalitetspoängen</em> går upp.<br> I SPREAD är de utsträckta armarna själva tricket, så <em>det finns ingen bonus</em>.","Tippe direkt nach dem Absprung, solange der Name des Tricks zu sehen ist, dann zählt der Bonus. Danach tippst du wie gewohnt für die Landung. Der Bonus ist freiwillig.<br> <em>Grab (Ski greifen)</em>: bei 360, CORK und LOOP. <em>Sammle Punkte</em>, um die Grabs nacheinander freizuschalten, zuerst MUTE. Zum Auswählen drückst du den Trick-Knopf. Alle erhöhen den DD gleich stark.<br> · <em>MUTE</em>: den gegenüberliegenden Ski vorne greifen<br> · <em>SAFETY</em>: den Ski auf derselben Seite am Fuß greifen<br> · <em>JAPAN</em>: ein Knie beugen und den gegenüberliegenden Ski hinter dem Rücken greifen<br> · <em>TAIL</em>: den Ski auf derselben Seite hinten greifen<br> · <em>TRUCK DRIVER</em>: Beine strecken und mit beiden Händen beide Ski vorne greifen<br> Auch bei BACK SCR kannst du einen wählen, der DD steigt gleich stark. Die Hände bleiben dabei aber oben und berühren die Ski nicht.<br> <em>Doppel (der Trick ändert sich)</em>: gilt für IRON X. Ein Tippen macht daraus einen <em>KOSAK</em>, also zwei Tricks in einem Sprung. Der DD steigt von 0.41 auf <em>0.55</em>.<br> <em>Hold (Form halten)</em>: gilt für BACK FULL. Das ist <em>kein Grab</em>: Die Haltung in der Luft bleibt gleich und der DD steigt nicht. Nur die <em>Qualitätsnote</em> steigt.<br> Bei SPREAD sind die ausgebreiteten Arme selbst der Trick, daher <em>gibt es keinen Bonus</em>.","Tocca mentre compare il nome del trick, subito dopo lo stacco, per ottenerlo. Poi tocca per l’atterraggio come al solito. Il bonus è facoltativo.<br> <em>Grab (afferrare lo sci)</em>: per 360, CORK e LOOP. <em>Accumula punti</em> per sbloccare i grab uno alla volta, a partire da MUTE, poi premi il pulsante di un trick per sceglierne uno. Tutti aumentano il DD allo stesso modo.<br> · <em>MUTE</em>: afferra la parte anteriore dello sci opposto<br> · <em>SAFETY</em>: afferra lo sci dello stesso lato vicino al piede<br> · <em>JAPAN</em>: piega un ginocchio e afferra lo sci opposto dietro la schiena<br> · <em>TAIL</em>: afferra la coda dello sci dello stesso lato<br> · <em>TRUCK DRIVER</em>: gambe tese, afferra la parte anteriore dei due sci con entrambe le mani<br> Puoi sceglierne uno anche per BACK SCR e il DD aumenta allo stesso modo, ma le mani restano in alto e non toccano gli sci.<br> <em>Doppio (il trick cambia)</em>: vale per IRON X. Un tocco lo trasforma in <em>KOSAK</em>: due trick in un solo salto. Il DD passa da 0.41 a <em>0.55</em>.<br> <em>Hold (mantenere la forma)</em>: vale per BACK FULL. <em>Non è un grab</em>, quindi la posizione in aria non cambia e il DD non aumenta. Sale solo il <em>voto di qualità</em>.<br> In SPREAD aprire le braccia è già il trick, quindi <em>non c’è bonus</em>.","起跳后动作名称显示期间点击即可完成。之后照常点击落地。加分点击可以不做。<br> <em>抓板（抓住雪板）</em>：可用于 360、CORK、LOOP。<em>积累积分</em>后从 MUTE 开始依次解锁，按下动作按钮即可选择。无论哪种，增加的 DD 都相同。<br> · <em>MUTE</em>：抓对侧雪板的前部<br> · <em>SAFETY</em>：在脚边抓同侧雪板<br> · <em>JAPAN</em>：弯曲一侧膝盖，在背后抓对侧雪板<br> · <em>TAIL</em>：抓同侧雪板的后部<br> · <em>TRUCK DRIVER</em>：双腿伸直，双手分别抓住左右雪板的前部<br> BACK SCR 也可以选择，DD 同样增加，但双手保持在上方，不抓雪板。<br> <em>双动作（动作延伸）</em>：适用于 IRON X。点击后变为 <em>KOSAK</em>，一次腾空连做两个动作。DD 由 0.41 升至 <em>0.55</em>。<br> <em>保持（保持姿势）</em>：适用于 BACK FULL。<em>这不是抓板</em>，空中姿势不变，DD 也不增加，只提高<em>动作完成度（质量分）</em>。<br> SPREAD 的动作就是张开双臂，因此<em>没有加分动作</em>。"],
+    "緑のボタン（SPREAD / BACK SCR / IRON X）は<em>回らない技</em>。 着地を合わせやすいかわりに DD が低い。青のボタンは回る技で DD が高い。":["The green buttons (SPREAD / BACK SCR / IRON X) are <em>tricks without rotation</em>. Their landings are easier to time but have a lower DD. The blue buttons are rotating tricks with a higher DD.","Les boutons verts (SPREAD / BACK SCR / IRON X) sont des <em>figures sans rotation</em>. La réception est plus facile à caler, mais le DD est plus bas. Les boutons bleus sont des figures avec rotation, au DD plus élevé.","Vihreät painikkeet (SPREAD / BACK SCR / IRON X) ovat <em>temppuja ilman kiertoa</em>. Alastulo on helpompi ajoittaa, mutta DD on matalampi. Siniset ovat kiertäviä temppuja, joiden DD on korkeampi.","초록색 버튼(SPREAD / BACK SCR / IRON X)은 <em>회전하지 않는 기술</em>입니다. 착지를 맞추기 쉬운 대신 DD가 낮습니다. 파란색 버튼은 회전하는 기술로 DD가 높습니다.","De gröna knapparna (SPREAD / BACK SCR / IRON X) är <em>trick utan rotation</em>. Landningen är lättare att tajma, men DD är lägre. De blå är trick med rotation och har högre DD.","Die grünen Knöpfe (SPREAD / BACK SCR / IRON X) sind <em>Tricks ohne Drehung</em>. Die Landung lässt sich leichter timen, dafür ist der DD niedriger. Die blauen sind Tricks mit Drehung und höherem DD.","I pulsanti verdi (SPREAD / BACK SCR / IRON X) sono <em>trick senza rotazione</em>. L’atterraggio è più facile da azzeccare, ma il DD è più basso. Quelli blu sono trick con rotazione e DD più alto.","绿色按钮（SPREAD / BACK SCR / IRON X）是<em>不旋转的动作</em>，落地时机容易把握，但 DD 较低。蓝色按钮是旋转动作，DD 较高。"],
+    "ターンを外すと BALANCE が減り、尽きると転ぶ。転ぶと立て直すまで数ターンかかる。":["Missing turns lowers your BALANCE, and you fall when it runs out. After a fall it takes a few turns to recover.","Rater des virages fait baisser BALANCE ; à zéro, vous tombez. Après une chute, il faut quelques virages pour se remettre.","Epäonnistuneet käännökset laskevat BALANCE-mittaria, ja kun se tyhjenee, kaadut. Kaatumisen jälkeen toipuminen vie muutaman käännöksen.","턴을 놓치면 BALANCE가 줄고, 바닥나면 넘어집니다. 넘어지면 다시 자세를 잡는 데 몇 턴이 걸립니다.","Missade svängar sänker BALANCE, och när den tar slut ramlar du. Efter ett fall tar det några svängar att komma igen.","Verpasste Schwünge senken BALANCE. Ist sie aufgebraucht, stürzt du. Danach brauchst du ein paar Schwünge, um dich zu fangen.","Se sbagli le curve, BALANCE cala; quando finisce, cadi. Dopo una caduta servono alcune curve per riprendersi.","回转失误会降低 BALANCE，耗尽就会摔倒。摔倒后需要几个回转才能恢复。"],
+    "スタート画面の HELP でいつでも読めます":["You can read this any time from HELP on the start screen.","À relire à tout moment via HELP sur l’écran d’accueil.","Voit lukea tämän milloin vain aloitusnäytön HELP-kohdasta.","시작 화면의 HELP에서 언제든지 읽을 수 있습니다","Du kan läsa detta när som helst via HELP på startskärmen.","Jederzeit über HELP auf dem Startbildschirm nachzulesen.","Puoi rileggerlo quando vuoi da HELP nella schermata iniziale.","可随时在开始画面的 HELP 中查看"],
+    "どのくらい遊ばれているかを知るため、<br>開いたこと、滑り終えたこと、ロゴを押したことを、<br>どこから来たか、画面の大きさの区分、<br>大会や難易度、押した画面と一緒に、<br>MIC の記録（Google の仕組み）へ送ります。<br>名前や、個人を見分ける番号は送りません。":["To see how much the game is played,<br>we send a record to MIC’s log (hosted on Google) when you open the game, finish a run or tap a logo,<br>along with the site or link you came from, your screen size category,<br>the event or difficulty, and the screen you tapped on.<br>We do not send your name or any ID that identifies you.","Pour savoir combien le jeu est utilisé,<br>nous envoyons au journal de MIC (hébergé chez Google) l’ouverture du jeu, la fin d’une descente et les clics sur un logo,<br>avec le site ou le lien d’origine, la catégorie de taille d’écran,<br>l’épreuve ou la difficulté et l’écran concerné.<br>Nous n’envoyons ni votre nom ni identifiant personnel.","Jotta tiedämme, kuinka paljon peliä pelataan,<br>lähetämme MIC:n lokiin (Googlen palvelussa) tiedon pelin avaamisesta, laskun päättymisestä ja logon napauttamisesta<br>sekä tiedon siitä, miltä sivulta tai linkistä tulit, näytön kokoluokasta,<br>kisasta tai vaikeustasosta ja näytöstä, jolla napautit.<br>Nimeäsi tai sinut yksilöivää tunnusta ei lähetetä.","게임이 얼마나 플레이되는지 알기 위해<br>게임 열기, 활주 완료, 로고 탭 기록을<br>어느 사이트나 링크에서 왔는지, 화면 크기 구분,<br>대회나 난이도, 누른 화면과 함께<br>MIC의 기록(Google 시스템)으로 보냅니다.<br>이름이나 개인을 식별하는 번호는 보내지 않습니다.","För att se hur mycket spelet används<br>skickar vi till MIC:s logg (hos Google) när du öppnar spelet, avslutar ett åk eller trycker på en logotyp,<br>tillsammans med vilken sida eller länk du kom från, skärmens storleksklass,<br>tävling eller svårighetsgrad och vilken skärm du tryckte på.<br>Vi skickar inte ditt namn eller något id som identifierar dig.","Um zu sehen, wie viel gespielt wird,<br>senden wir an das Protokoll von MIC (bei Google) das Öffnen des Spiels, das Ende eines Laufs und das Tippen auf ein Logo,<br>zusammen mit deiner Herkunftsseite, der Größenklasse des Bildschirms,<br>dem Wettkampf oder der Schwierigkeit und dem Bildschirm, auf dem du getippt hast.<br>Deinen Namen oder eine Kennung, die dich identifiziert, senden wir nicht.","Per sapere quanto si gioca,<br>inviamo al registro di MIC (su Google) l’apertura del gioco, la fine di una discesa e i tocchi su un logo,<br>insieme al sito o link di provenienza, alla categoria di dimensione dello schermo,<br>alla gara o difficoltà e alla schermata toccata.<br>Non inviamo il tuo nome né identificativi personali.","为了解游戏的使用情况，<br>我们会把打开游戏、完成滑行、点击 Logo这些操作，<br>连同来源网站或链接、屏幕尺寸类别、<br>比赛或难度、点击时所在的画面，<br>发送到 MIC 的记录（Google 的系统）。<br>不会发送姓名或可识别个人的编号。"],
+    "自己ベスト":["PERSONAL BESTS","RECORDS PERSONNELS","OMA ENNÄTYS","개인 최고 기록","PERSONBÄSTA","BESTLEISTUNG","RECORD PERSONALI","个人最佳"],
+    "直近のラン":["RECENT RUNS","DERNIÈRES DESCENTES","VIIMEISIMMÄT LASKUT","최근 활주","SENASTE ÅKEN","LETZTE LÄUFE","ULTIME DISCESE","最近滑行"],
+    "配点":["out of","sur","max","배점","max","max.","su","满分"],
+    "次の大会へ":["Next event","Suivante","Seuraava","다음 대회","Nästa","Weiter","Avanti","下一场"],
+    "TURN の内訳":["TURNS","VIRAGES","KÄÄNNÖKSET","TURN 내역","SVÄNGAR","SCHWÜNGE","CURVE","TURN 明细"],
+    "AIR の内訳":["AIR","SAUTS","HYPYT","AIR 내역","HOPP","SPRÜNGE","SALTI","AIR 明细"],
+    "カービング":["Carving","Virages coupés","Carving","카빙","Carving","Carving","Conduzione","刻滑"],
+    "吸収・伸展":["Absorption & extension","Absorption & extension","Jousto ja ojennus","흡수·신전","Absorption och sträckning","Abfedern & Strecken","Assorbimento ed estensione","吸收与伸展"],
+    "上体":["Upper body","Haut du corps","Ylävartalo","상체","Överkropp","Oberkörper","Busto","上身"],
+    "転倒":["Falls","Chutes","Kaatumiset","넘어짐","Fall","Stürze","Cadute","摔倒"],
+    "s（PACE":["s (PACE","s (PACE","s (PACE","s (PACE","s (PACE","s (PACE","s (PACE","s（PACE"],
+    "s）":["s)","s)","s)","s)","s)","s)","s)","s）"],
+    "スマホを<b>たて</b>にしてね<br><span>横向きでは遊べません</span>":["Please hold your phone <b>upright</b><br><span>The game does not work in landscape</span>","Tenez votre téléphone à la <b>verticale</b><br><span>Le jeu ne fonctionne pas à l’horizontale</span>","Käännä puhelin <b>pystyyn</b><br><span>Peliä ei voi pelata vaaka-asennossa</span>","휴대폰을 <b>세로</b>로 돌려 주세요<br><span>가로 화면에서는 플레이할 수 없습니다</span>","Håll telefonen <b>upprätt</b><br><span>Spelet fungerar inte i liggande läge</span>","Bitte halte dein Handy <b>hochkant</b><br><span>Im Querformat ist das Spiel nicht spielbar</span>","Tieni il telefono in <b>verticale</b><br><span>In orizzontale non si può giocare</span>","请将手机<b>竖起来</b><br><span>横屏无法游玩</span>"],
+    "B級大会":["B-Class Event","Épreuve de classe B","B-luokan kisa","B급 대회","B-tävling","B-Wettkampf","Gara di classe B","B级比赛"],
+    "B級|大会":["B-Class|Event","Épreuve|classe B","B-luokan|kisa","B급|대회","Tävling|klass B","Wettkampf|Klasse B","Gara|classe B","B级|比赛"],
+    "A級大会":["A-Class Event","Épreuve de classe A","A-luokan kisa","A급 대회","A-tävling","A-Wettkampf","Gara di classe A","A级比赛"],
+    "A級|大会":["A-Class|Event","Épreuve|classe A","A-luokan|kisa","A급|대회","Tävling|klass A","Wettkampf|Klasse A","Gara|classe A","A级|比赛"],
+    "全日本選手権":["All Japan Championships","Championnats du Japon","Japanin mestaruuskisat","전일본 선수권","Japanska mästerskapen","Japanische Meisterschaft","Campionati giapponesi","全日本锦标赛"],
+    "全日本|選手権":["All Japan|Champs","Champ.|du Japon","Japanin|mestaruus","전일본|선수권","Japanska|mästersk.","Japan.|Meister.","Camp.|giapponesi","全日本|锦标赛"],
+    "ワールドカップ":["World Cup","Coupe du monde","Maailmancup","월드컵","Världscupen","Weltcup","Coppa del mondo","世界杯"],
+    "ワールド|カップ":["World|Cup","Coupe|du monde","Maailman-|cup","월드|컵","Världs-|cupen","Welt-|cup","Coppa|del mondo","世界|杯"],
+    "モーグル選手の第一歩。ここから始まります":["Your first step as a mogul skier. It all starts here.","Premier pas en ski de bosses. Tout commence ici.","Kumparelaskijan ensiaskel. Kaikki alkaa tästä.","모굴 선수의 첫걸음. 여기서 시작합니다","Första steget som puckelåkare. Här börjar allt.","Dein erster Schritt im Buckelpistensport. Los geht’s.","Il primo passo sulle gobbe. Tutto inizia qui.","雪上技巧选手的第一步，从这里开始"],
+    "レベルの高い選手が集まる、ひとつ上の大会":["One level up, with stronger skiers.","Un cran au-dessus, avec de meilleurs skieurs.","Astetta kovempi kisa, kovempia laskijoita.","실력 있는 선수들이 모이는 한 단계 위의 대회","Ett steg upp, med starkare åkare.","Eine Stufe höher, mit stärkeren Fahrern.","Un livello più su, con sciatori più forti.","高水平选手云集，更上一级的比赛"],
+    "日本一を決める大会":["The event that decides Japan’s best.","L’épreuve qui désigne le meilleur du Japon.","Täällä ratkaistaan Japanin paras.","일본 최고를 가리는 대회","Här avgörs vem som är bäst i Japan.","Hier wird Japans Nummer eins ermittelt.","La gara che decide il migliore del Giappone.","决出日本第一的比赛"],
+    "世界のトップ選手が集まる、最高峰のシリーズ戦":["The top series, with the world’s best skiers.","Le circuit phare, avec l’élite mondiale.","Huippusarja, jossa laskevat maailman parhaat.","세계 정상급 선수들이 모이는 최고의 시리즈","Världseliten i den främsta cupen.","Die Top-Serie mit der Weltelite.","Il circuito dei migliori al mondo.","世界顶尖选手云集的最高级别系列赛"],
+    "ストレート":["Upright","Droits","Suorat","스트레이트","Raka","Gerade","Dritti","无旋转"],
+    "回転":["Spin","Rotation","Kierto","회전","Snurr","Drehung","Rotazione","旋转"],
+    "オフアクシス":["Off-axis","Désaxés","Off-axis","오프액시스","Off-axis","Off-Axis","Off-axis","偏轴"],
+    "宙返り":["Flip","Salto","Voltti","공중제비","Volt","Salto","Flip","空翻"],
+    "ループ":["Loop","Loop","Loop","루프","Loop","Loop","Loop","侧空翻"],
+    "{0} のホームページを開く":["Open the {0} website","Ouvrir le site de {0}","Avaa sivusto: {0}","{0} 홈페이지 열기","Öppna webbplatsen för {0}","Website von {0} öffnen","Apri il sito di {0}","打开{0}的网站"],
+    "この枠に協賛ロゴを掲載できます":["Your sponsor logo could go here","Votre logo de sponsor ici","Sponsorin logon paikka","후원 로고 게재 가능","Plats för en sponsorlogotyp","Platz für ein Sponsorenlogo","Spazio per il logo di uno sponsor","此处可展示赞助商标志"],
+    " DD{0}（ダブル）":[" DD{0} (double)"," DD{0} (double)"," DD{0} (tupla)"," DD{0}(더블)"," DD{0} (dubbel)"," DD{0} (Doppel)"," DD{0} (doppio)"," DD{0}（双动作）"],
+    " 評価点×{0}":[" quality ×{0}"," qualité ×{0}"," laatu ×{0}"," 평가점×{0}"," kvalitet ×{0}"," Qualität ×{0}"," qualità ×{0}"," 质量分×{0}"],
+    "TOUR ・ {0} pt":["TOUR · {0} pt","TOUR · {0} pt","TOUR · {0} pt","TOUR · {0} pt","TOUR · {0} pt","TOUR · {0} pt","TOUR · {0} pt","TOUR · {0} pt"],
+    "TOUR ・ {0} pt ・ あと {1} で {2}":["TOUR · {0} pt · {1} more for {2}","TOUR · {0} pt · encore {1} pour {2}","TOUR · {0} pt · vielä {1} → {2}","TOUR · {0} pt · {1} 더 모으면 {2}","TOUR · {0} pt · {1} kvar till {2}","TOUR · {0} pt · noch {1} bis {2}","TOUR · {0} pt · ancora {1} per {2}","TOUR · {0} pt · 再得 {1} 解锁 {2}"],
+    "新しい技 {0} と グラブ {1} が使えるようになりました":["New trick unlocked: {0}. New grab unlocked: {1}.","Nouvelle figure débloquée : {0}. Nouveau grab : {1}.","Uusi temppu avattu: {0}. Uusi grab: {1}.","새 기술 {0}, 새 그랩 {1} 사용 가능!","Nytt trick upplåst: {0}. Ny grab: {1}.","Neuer Trick freigeschaltet: {0}. Neuer Grab: {1}.","Nuovo trick sbloccato: {0}. Nuovo grab: {1}.","解锁新动作 {0}，新抓板 {1}"],
+    "新しい技 {0} が使えるようになりました":["New trick unlocked: {0}","Nouvelle figure débloquée : {0}","Uusi temppu avattu: {0}","새 기술 {0} 사용 가능!","Nytt trick upplåst: {0}","Neuer Trick freigeschaltet: {0}","Nuovo trick sbloccato: {0}","解锁新动作：{0}"],
+    "新しいグラブ {0} が使えるようになりました":["New grab unlocked: {0}","Nouveau grab débloqué : {0}","Uusi grab avattu: {0}","새 그랩 {0} 사용 가능!","Ny grab upplåst: {0}","Neuer Grab freigeschaltet: {0}","Nuovo grab sbloccato: {0}","解锁新抓板：{0}"],
+    "AIR {0} {1} のグラブ":["AIR {0} {1}: grab","AIR {0} {1} : grab","AIR {0} {1}: grab","AIR {0} {1} 그랩","AIR {0} {1}: grab","AIR {0} {1}: Grab","AIR {0} {1}: grab","AIR {0} {1} 抓板"],
+    "{0}回目で通過":["Passed: try {0}","OK : essai {0}","Läpi: yritys {0}","{0}번째에 통과","Vidare på {0}","Im {0}. Versuch","{0}º tent. OK","挑战{0}次晋级"],
+    "挑戦 {0}回":["Tries: {0}","Essais : {0}","Yrityksiä: {0}","도전 {0}회","Försök: {0}","Versuche: {0}","Tentativi: {0}","挑战{0}次"],
+    "★ ツアー制覇 ★":["★ TOUR COMPLETE ★","★ TOUR TERMINÉ ★","★ KIERTUE LÄPI ★","★ 투어 완료 ★","★ TOUREN AVKLARAD ★","★ TOUR GESCHAFFT ★","★ TOUR COMPLETATO ★","★ 巡回赛通关 ★"],
+    "{0} m・斜度 {1}°・実測のコブ・{2} 人中 {3} 位以内で通過":["{0} m · {1}° · measured moguls · top {3} of {2} pass","{0} m · {1}° · bosses mesurées · {3} premiers sur {2}","{0} m · {1}° · mitatut kumpareet · {3}/{2} jatkoon","{0} m · 경사 {1}° · 실측 모굴 · {2}명 중 {3}위 이내 통과","{0} m · {1}° · uppmätta pucklar · {3}/{2} vidare","{0} m · {1}° · vermessene Buckel · Top {3} von {2}","{0} m · {1}° · gobbe misurate · passano {3} su {2}","{0} m · 坡度 {1}° · 实测雪包 · {2} 人中前 {3} 名晋级"],
+    "{0} m ・ 出場 {1} 人 ・ {2} 位以内で通過":["{0} m · {1} skiers · top {2} pass","{0} m · {1} skieurs · les {2} premiers passent","{0} m · {1} laskijaa · {2} parasta jatkaa","{0} m · 출전 {1}명 · {2}위 이내 통과","{0} m · {1} åkare · topp {2} går vidare","{0} m · {1} Starter · Top {2} kommen weiter","{0} m · {1} atleti · passano i primi {2}","{0} m · {1} 人参赛 · 前 {2} 名晋级"],
+    "自己ベスト {0}":["Best {0}","Record {0}","Ennätys {0}","최고 기록 {0}","Bästa {0}","Bestwert {0}","Record {0}","个人最佳 {0}"],
+    "前のコース {0}":["Previous course {0}","Ancien parcours {0}","Edellinen rata {0}","이전 코스 {0}","Förra banan {0}","Vorige Strecke {0}","Pista precedente {0}","旧赛道 {0}"],
+    "はじめての出場":["First entry","Première participation","Ensimmäinen kisa","첫 출전","Första starten","Erster Start","Prima partecipazione","首次参赛"],
+    " ・ 挑戦 {0} 回":[" · tries: {0}"," · essais : {0}"," · yrityksiä: {0}"," · 도전 {0}회"," · försök: {0}"," · Versuche: {0}"," · tentativi: {0}"," · 挑战 {0} 次"],
+    "（{0} 回目で通過）":[" (passed on try {0})"," (réussi à l’essai {0})"," (läpi {0}. kerralla)","({0}번째에 통과)"," (vidare på försök {0})"," (geschafft im {0}. Versuch)"," (superata al tentativo {0})","（第 {0} 次挑战晋级）"],
+    "この端末では記録を保存できません":["Records can’t be saved on this device","Impossible d’enregistrer sur cet appareil","Tuloksia ei voi tallentaa tällä laitteella","이 기기에서는 기록을 저장할 수 없습니다","Resultat kan inte sparas på den här enheten","Auf diesem Gerät nicht speicherbar","Impossibile salvare su questo dispositivo","此设备无法保存记录"],
+    "同じ技の 2 本目は AIR SCORE に入りません（FIS のリピート規定）":["Same trick twice: the 2nd doesn’t count (FIS rule)","Même figure 2 fois : la 2e ne compte pas (FIS)","Sama temppu kahdesti: vain 1. lasketaan (FIS)","같은 기술의 두 번째는 AIR SCORE에 미포함(FIS 규정)","Samma trick två gånger: nr 2 räknas inte (FIS)","Gleicher Trick zweimal: Der 2. zählt nicht (FIS)","Stesso trick due volte: il 2º non conta (FIS)","重复同一动作时，第 2 次不计分（FIS 规定）"],
+    "★ 新しいコースの初記録":["★ First score on the new course","★ Premier score sur le nouveau parcours","★ Ensimmäinen tulos uudella radalla","★ 새 코스 첫 기록","★ Första resultatet på nya banan","★ Erstes Ergebnis auf der neuen Strecke","★ Primo punteggio sulla nuova pista","★ 新赛道首个记录"],
+    "★ この大会の初記録":["★ First score at this event","★ Premier score sur cette épreuve","★ Ensimmäinen tulos tässä kisassa","★ 이 대회 첫 기록","★ Första resultatet i den här tävlingen","★ Erstes Ergebnis bei diesem Wettkampf","★ Primo punteggio in questa gara","★ 本赛事首个记录"],
+    "★ この大会の自己ベスト更新（これまで {0}）":["★ New personal best (was {0})","★ Nouveau record personnel (avant : {0})","★ Uusi oma ennätys (ennen {0})","★ 이 대회 개인 최고 기록 경신(이전 {0})","★ Nytt personbästa (förut {0})","★ Neue Bestleistung (bisher {0})","★ Nuovo record personale (prima {0})","★ 刷新本赛事个人最佳（此前 {0}）"],
+    "この大会の自己ベストは {0}":["Your best at this event: {0}","Votre record sur cette épreuve : {0}","Ennätyksesi tässä kisassa: {0}","이 대회 개인 최고 기록: {0}","Ditt bästa i tävlingen: {0}","Deine Bestleistung hier: {0}","Il tuo record in questa gara: {0}","本赛事个人最佳：{0}"],
+    "あなた":["YOU","VOUS","SINÄ","나","DU","DU","TU","你"],
+    "{0}位":["{0}","{0}","{0}.","{0}위","{0}","{0}.","{0}º","{0}"],
+    "通過ライン":["Cut line","Seuil","Raja","통과선","Gräns","Cut","Soglia","晋级线"],
+    "★ ツアー制覇！　{0} 位 / {1} 人":["★ Tour complete! Place {0} of {1}","★ Tour terminé ! Place {0} sur {1}","★ Kiertue läpi! Sija {0} / {1}","★ 투어 완료! {0}위 / {1}명","★ Touren avklarad! Plats {0} av {1}","★ Tour geschafft! Platz {0} von {1}","★ Tour completato! {0}º su {1}","★ 巡回赛通关！第 {0} 名 / {1} 人"],
+    "通過！　{0} 位 / {1} 人":["Passed! Place {0} of {1}","Qualifié ! Place {0} sur {1}","Jatkoon! Sija {0} / {1}","통과! {0}위 / {1}명","Vidare! Plats {0} av {1}","Geschafft! Platz {0} von {1}","Superata! {0}º su {1}","晋级！第 {0} 名 / {1} 人"],
+    "{0} 位 / {1} 人　あと {2} 点で通過":["Place {0} of {1} · {2} pts short","Place {0} sur {1} · il manque {2} pts","Sija {0} / {1} · {2} p. jäi puuttumaan","{0}위 / {1}명 · 통과까지 {2}점","Plats {0} av {1} · {2} p. fattas","Platz {0} von {1} · {2} Pkt. fehlen","{0}º su {1} · mancano {2} pt","第 {0} 名 / {1} 人 · 距晋级差 {2} 分"],
+    "大会へ進む":["Go to events","Aux épreuves","Kisoihin","대회로 이동","Till tävlingen","Zum Wettkampf","Alle gare","前往比赛"],
+    "もう一度":["Try again","Rejouer","Uudelleen","다시","Igen","Nochmal","Riprova","再来一次"],
+    "練習ランのため記録には残していません":["Practice run, not saved to your records","Descente d’entraînement, non enregistrée","Harjoituslasku, tulosta ei tallenneta","연습 활주이므로 기록에 남지 않습니다","Träningsåk, sparas inte","Übungslauf, wird nicht gespeichert","Discesa di prova, non salvata","练习滑行，不计入记录"],
+    "★ この難易度の初記録":["★ First score at this difficulty","★ Premier score à cette difficulté","★ Ensimmäinen tulos tällä tasolla","★ 이 난이도 첫 기록","★ Första resultatet på den här nivån","★ Erstes Ergebnis auf dieser Stufe","★ Primo punteggio a questo livello","★ 此难度首个记录"],
+    "★ 自己ベスト更新（これまで {0}）":["★ New personal best (was {0})","★ Nouveau record personnel (avant : {0})","★ Uusi oma ennätys (ennen {0})","★ 개인 최고 기록 경신(이전 {0})","★ Nytt personbästa (förut {0})","★ Neue Bestleistung (bisher {0})","★ Nuovo record personale (prima {0})","★ 刷新个人最佳（此前 {0}）"],
+    "自己ベスト {0} 位":["No. {0} of your personal bests","Nº {0} de vos records","Omien ennätysten sija {0}","개인 최고 기록 {0}위","Nr {0} av dina bästa","Nr. {0} deiner Bestleistungen","N. {0} dei tuoi record","个人最佳第 {0} 名"],
+    "自己ベストは {0}":["Your best: {0}","Votre record : {0}","Oma ennätys: {0}","개인 최고 기록: {0}","Ditt bästa: {0}","Deine Bestleistung: {0}","Il tuo record: {0}","个人最佳：{0}"],
+    "この端末では記録を保存できません。プライベートブラウズを解除するか、別のブラウザでお試しください。":["Records can’t be saved on this device. Turn off private browsing or try another browser.","Impossible d’enregistrer sur cet appareil. Quittez la navigation privée ou essayez un autre navigateur.","Tuloksia ei voi tallentaa tällä laitteella. Poista yksityinen selaus käytöstä tai kokeile toista selainta.","이 기기에서는 기록을 저장할 수 없습니다. 개인정보 보호 브라우징을 끄거나 다른 브라우저를 사용해 보세요.","Resultat kan inte sparas på den här enheten. Stäng av privat surfning eller prova en annan webbläsare.","Auf diesem Gerät können keine Ergebnisse gespeichert werden. Beende den privaten Modus oder probiere einen anderen Browser.","Impossibile salvare su questo dispositivo. Disattiva la navigazione privata o prova un altro browser.","此设备无法保存记录。请关闭无痕浏览，或换用其他浏览器。"],
+    "この難易度の記録はまだありません。1 本滑ると残ります。":["No records at this difficulty yet. Finish one run to save one.","Aucun score à cette difficulté. Terminez une descente pour en enregistrer un.","Tällä tasolla ei ole vielä tuloksia. Laske kerran, niin tulos tallentuu.","이 난이도의 기록이 아직 없습니다. 한 번 타면 기록됩니다.","Inga resultat på den här nivån än. Kör ett åk så sparas det.","Noch keine Ergebnisse auf dieser Stufe. Nach einem Lauf wird eins gespeichert.","Ancora nessun punteggio a questo livello. Completa una discesa per salvarne uno.","此难度还没有记录。滑完一次就会保存。"],
+    "@rankNote":["The course layout is always the same, so runs at the same difficulty can be compared. Records stay on this device only (last {0} runs; your best {1} are never deleted).","Le parcours est toujours identique : les descentes d’une même difficulté sont donc comparables. Les scores restent uniquement sur cet appareil (les {0} dernières descentes ; vos {1} meilleures ne sont jamais effacées).","Rata on aina sama, joten saman tason laskuja voi verrata keskenään. Tulokset jäävät vain tälle laitteelle (viimeiset {0} laskua; {1} parasta säilyy aina).","코스 배치는 항상 같으므로 같은 난이도끼리 비교할 수 있습니다. 기록은 이 기기에만 남습니다(최근 {0}건, 최고 기록 {1}건은 지워지지 않음).","Banan är alltid likadan, så åk på samma nivå går att jämföra. Resultaten finns bara på den här enheten (de {0} senaste; dina {1} bästa raderas aldrig).","Die Strecke ist immer gleich, daher sind Läufe derselben Stufe vergleichbar. Ergebnisse bleiben nur auf diesem Gerät (die letzten {0} Läufe; deine besten {1} werden nie gelöscht).","Il tracciato è sempre lo stesso, quindi le discese dello stesso livello sono confrontabili. I punteggi restano solo su questo dispositivo (ultime {0} discese; le tue {1} migliori non vengono mai cancellate).","赛道布局每次相同，因此同一难度的成绩可以比较。记录只保存在此设备上（最近 {0} 条；最佳 {1} 条不会删除）。"],
+    "AIR {0} ボーナスなし":["AIR {0} no bonus","AIR {0} sans bonus","AIR {0} ei bonusta","AIR {0} 보너스 없음","AIR {0} ingen bonus","AIR {0} kein Bonus","AIR {0} nessun bonus","AIR {0} 无加分动作"],
+    "　※":[" * "," * "," * "," * "," * "," * "," * ","　* "],
+    "この構成の上限 {0} / {1}":["Max with these tricks: {0} / {1}","Max. avec ces figures : {0} / {1}","Maksimi näillä tempuilla: {0} / {1}","이 구성의 최대 점수 {0} / {1}","Max med dessa trick: {0} / {1}","Maximum mit diesen Tricks: {0} / {1}","Massimo con questi trick: {0} / {1}","此组合的上限 {0} / {1}"],
+    "REPEAT — AIR 2 はカウントされません":["REPEAT — AIR 2 will not count","REPEAT — AIR 2 ne comptera pas","REPEAT — AIR 2:ta ei lasketa","REPEAT — AIR 2는 집계되지 않습니다","REPEAT — AIR 2 räknas inte","REPEAT — AIR 2 zählt nicht","REPEAT — AIR 2 non conta","REPEAT — AIR 2 不计分"],
+    "リップとの距離を目で測って合わせるのがコツ。目安は {0} m くらい手前。":["The knack is to judge the distance to the lip by eye: about {0} m before it. ","L’astuce : évaluer à l’œil la distance jusqu’au bord du tremplin, environ {0} m avant. ","Niksi on arvioida silmällä matka hyppyrin nokalle: noin {0} m ennen sitä. ","립까지의 거리를 눈으로 재어 맞추는 것이 요령입니다. 약 {0} m 앞이 기준입니다. ","Knepet är att med ögat bedöma avståndet till hoppkanten: ungefär {0} m före. ","Der Kniff: den Abstand zur Schanzenkante mit dem Auge abschätzen, etwa {0} m davor. ","Il trucco è valutare a occhio la distanza dal bordo del trampolino: circa {0} m prima. ","诀窍是目测与跳台末端的距离，大约提前 {0} m。"],
+    "TURN {0} ＋ AIR {1} ＋ TIME {2} ＝ {3} 点。":["TURNS {0} + AIR {1} + TIME {2} = {3} points. ","TURNS {0} + AIR {1} + TIME {2} = {3} points. ","TURNS {0} + AIR {1} + TIME {2} = {3} pistettä. ","TURNS {0} + AIR {1} + TIME {2} = {3}점. ","TURNS {0} + AIR {1} + TIME {2} = {3} poäng. ","TURNS {0} + AIR {1} + TIME {2} = {3} Punkte. ","TURNS {0} + AIR {1} + TIME {2} = {3} punti. ","TURNS {0} + AIR {1} + TIME {2} = {3} 分。"],
+    "AIR は同じ技を 2 本跳ぶと 2 本目がカウントされない（FIS と同じ）。":["If you do the same trick in both jumps, the second does not count (same as FIS). ","Si vous faites la même figure aux deux sauts, la seconde ne compte pas (comme à la FIS). ","Jos teet saman tempun molemmissa hypyissä, jälkimmäistä ei lasketa (kuten FIS:ssä). ","AIR에서 같은 기술을 두 번 하면 두 번째는 집계되지 않습니다(FIS와 동일). ","Gör du samma trick i båda hoppen räknas inte det andra (som i FIS). ","Machst du in beiden Sprüngen denselben Trick, zählt der zweite nicht (wie bei der FIS). ","Se fai lo stesso trick in entrambi i salti, il secondo non conta (come per la FIS). ","两跳做同一动作时，第二跳不计分（与 FIS 相同）。"],
+    "タイムはコース長から決まるペースタイムとの比で点になる。":["Time is scored against a pace time (PACE) set by the course length.","Le temps est noté par rapport à un temps de référence (PACE) fixé selon la longueur du parcours.","Aika pisteytetään suhteessa radan pituudesta määräytyvään vertailuaikaan (PACE).","타임은 코스 길이로 정해지는 페이스 타임(PACE)과의 비율로 점수가 됩니다.","Tiden poängsätts mot en referenstid (PACE) som bestäms av banans längd.","Die Zeit wird im Verhältnis zu einer Richtzeit (PACE) gewertet, die sich aus der Streckenlänge ergibt.","Il tempo è valutato rispetto a un tempo di riferimento (PACE) che dipende dalla lunghezza della pista.","时间按与基准时间（PACE，由赛道长度决定）的比值计分。"],
+    " ＋ エア {0}×{1}":[" + air {0}×{1}"," + sauts {0}×{1}"," + hypyt {0}×{1}"," + 에어 {0}×{1}"," + hopp {0}×{1}"," + Sprünge {0}×{1}"," + salti {0}×{1}"," + 空中 {0}×{1}"],
+    "未通過":["not reached","non atteint","ei saavutettu","미도달","ej nådd","nicht erreicht","non raggiunto","未到达"],
+    "なし":["none","aucun","puuttuu","없음","inget","ohne","nessuno","无"],
+    "同じ技を 2 本跳んだため、2 本目は AIR SCORE に加算されていません（FIS のリピート規定）":["You did the same trick twice, so the second was not added to your AIR SCORE (FIS repeat rule)","Même figure deux fois : la seconde n’est pas ajoutée à l’AIR SCORE (règle FIS sur les répétitions)","Teit saman tempun kahdesti, joten toista ei lisätty AIR SCOREen (FIS:n toistosääntö)","같은 기술을 두 번 했기 때문에 두 번째는 AIR SCORE에 더해지지 않았습니다(FIS 반복 규정)","Du gjorde samma trick två gånger, så det andra räknas inte i AIR SCORE (FIS upprepningsregel)","Du hast denselben Trick zweimal gemacht, der zweite zählt nicht zum AIR SCORE (FIS-Wiederholungsregel)","Hai fatto lo stesso trick due volte: il secondo non è stato aggiunto all’AIR SCORE (regola FIS sulle ripetizioni)","两跳动作相同，第二跳未计入 AIR SCORE（FIS 重复动作规定）"],
+    "判定合計 {0} / {1}　つなぎ目 {2} / {3}　平均BALANCE {4}":["Judged {0} / {1}　Linked {2} / {3}　Avg BALANCE {4}","Jugés {0} / {1}　Liés {2} / {3}　BALANCE moy. {4}","Arvioitu {0} / {1}　Ketjussa {2} / {3}　BALANCE ka. {4}","판정 합계 {0} / {1}　연결 {2} / {3}　평균 BALANCE {4}","Bedömda {0} / {1}　Länkade {2} / {3}　BALANCE snitt {4}","Gewertet {0} / {1}　Verbunden {2} / {3}　Ø BALANCE {4}","Giudicate {0} / {1}　Legate {2} / {3}　BALANCE medio {4}","判定合计 {0} / {1}　衔接 {2} / {3}　平均 BALANCE {4}"],
+    "TURN {0} ＋ AIR {1} ＋ TIME {2} ＝ {3}（この構成の上限は {4}）":["TURNS {0} + AIR {1} + TIME {2} = {3} (max with these tricks: {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (max. avec ces figures : {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (maksimi näillä tempuilla: {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (이 구성의 최대 점수는 {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (max med dessa trick: {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (Maximum mit diesen Tricks: {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (massimo con questi trick: {4})","TURNS {0} + AIR {1} + TIME {2} = {3}（此组合的上限为 {4}）"],
+    "第{0}エア":["AIR {0}","AIR {0}","AIR {0}","AIR {0}","AIR {0}","AIR {0}","AIR {0}","AIR {0}"],
+    "ターン {0} / 2":["TURN {0} / 2","VIRAGE {0} / 2","KÄÄNNÖS {0} / 2","턴 {0} / 2","SVÄNG {0} / 2","SCHWUNG {0} / 2","CURVA {0} / 2","回转 {0} / 2"],
+    "コブが近づいてきます。<em>判定ライン（点線）に重なった瞬間</em>で止めます。":["A mogul is coming. We’ll pause <em>the moment it meets the judge line (dotted)</em>.","Une bosse approche. On s’arrête <em>au moment où elle atteint la ligne de timing (pointillés)</em>.","Kumpare lähestyy. Pysäytämme <em>juuri kun se osuu ajoitusviivaan (katkoviiva)</em>.","모굴이 다가옵니다. <em>판정선(점선)에 겹치는 순간</em> 멈춥니다.","En puckel närmar sig. Vi pausar <em>precis när den når timinglinjen (prickad)</em>.","Ein Buckel kommt näher. Wir halten an, <em>genau wenn er die Wertungslinie (gepunktet) erreicht</em>.","Si avvicina una gobba. Ci fermiamo <em>quando raggiunge la linea del timing (tratteggiata)</em>.","雪包正在靠近。<em>与判定线（虚线）重合的瞬间</em>会暂停。"],
+    "もう一度。ターンは<em>左右交互</em>です。":["Once more. Turns <em>alternate left and right</em>.","Encore une fois. Les virages <em>alternent à gauche et à droite</em>.","Vielä kerran. Käänny <em>vuoroin vasemmalle ja oikealle</em>.","한 번 더. 턴은 <em>좌우 교대로</em> 합니다.","En gång till. Svängarna går <em>växelvis vänster och höger</em>.","Noch einmal. Fahre die Schwünge <em>abwechselnd links und rechts</em>.","Ancora una volta. Le curve <em>si alternano a sinistra e a destra</em>.","再来一次。回转要<em>左右交替</em>。"],
+    "ゆっくり滑る":["SLOW SKIING","AU RALENTI","HIDAS LASKU","천천히 활주","LÅNGSAM ÅKNING","LANGSAME FAHRT","DISCESA LENTA","慢速滑行"],
+    "このリズムで、<em>左右交互にタップ</em>。":["Keep this rhythm and <em>tap left and right in turn</em>.","Gardez ce rythme et <em>touchez à gauche et à droite en alternance</em>.","Pidä tämä rytmi ja <em>napauta vuorotellen vasenta ja oikeaa</em>.","이 리듬으로 <em>좌우를 번갈아 탭</em>하세요.","Håll rytmen och <em>tryck växelvis vänster och höger</em>.","Halte den Rhythmus und <em>tippe abwechselnd links und rechts</em>.","Tieni questo ritmo e <em>tocca alternando sinistra e destra</em>.","保持这个节奏，<em>左右交替点击</em>。"],
+    "いまは通常の {0}% の速さです。外しても止まりません。":["This is {0}% of normal speed. It won’t stop if you miss.","C’est {0} % de la vitesse normale. Rater n’arrête pas la descente.","Nopeus on nyt {0} % normaalista. Lasku ei pysähdy, vaikka menisi ohi.","지금은 보통 속도의 {0}%입니다. 놓쳐도 멈추지 않습니다.","Nu är farten {0} % av den normala. Det stannar inte om du missar.","Das sind {0} % der normalen Geschwindigkeit. Bei Fehlern läuft es weiter.","Ora la velocità è il {0}% di quella normale. Se sbagli non ci si ferma.","现在是正常速度的 {0}%。失误也不会停下。"],
+    "通常の速さ":["NORMAL SPEED","VITESSE NORMALE","NORMAALI NOPEUS","보통 속도","NORMAL FART","NORMALE GESCHWINDIGKEIT","VELOCITÀ NORMALE","正常速度"],
+    "ここから<em>本番と同じ速さ</em>です。":["From here it’s <em>the same speed as the real game</em>.","À partir d’ici, c’est <em>la vitesse normale du jeu</em>.","Tästä eteenpäin <em>sama nopeus kuin oikeassa pelissä</em>.","여기부터 <em>실전과 같은 속도</em>입니다.","Härifrån är det <em>samma fart som i det riktiga spelet</em>.","Ab hier gilt <em>das normale Spieltempo</em>.","Da qui, <em>velocità normale di gioco</em>.","从这里开始是<em>实战速度</em>。"],
+    "エア ①セット":["AIR ① SET","SAUT ① SET","HYPPY ① SET","에어 ① 세트","HOPP ① SET","SPRUNG ① SET","SALTO ① SET","空中动作 ① SET"],
+    "エア ②空中":["AIR ② IN THE AIR","SAUT ② EN L’AIR","HYPPY ② ILMASSA","에어 ② 공중","HOPP ② I LUFTEN","SPRUNG ② IN DER LUFT","SALTO ② IN ARIA","空中动作 ② 腾空"],
+    "エア ③着地":["AIR ③ LANDING","SAUT ③ RÉCEPTION","HYPPY ③ ALASTULO","에어 ③ 착지","HOPP ③ LANDNING","SPRUNG ③ LANDUNG","SALTO ③ ATTERRAGGIO","空中动作 ③ 落地"],
+    "エア台が来ます。<em>緑の SET ライン</em>で構えを作ります。":["A jump is coming. Get into position at the <em>green SET line</em>.","Un tremplin arrive. Placez-vous à la <em>ligne verte SET</em>.","Hyppyri lähestyy. Ota ponnistusasento <em>vihreällä SET-viivalla</em>.","점프대가 다가옵니다. <em>초록색 SET 라인</em>에서 자세를 잡습니다.","Hoppet närmar sig. Gör dig redo vid den <em>gröna SET-linjen</em>.","Eine Schanze kommt. Geh an der <em>grünen SET-Linie</em> in Position.","Ecco il trampolino. Mettiti in posizione sulla <em>linea verde SET</em>.","跳台来了。在<em>绿色 SET 线</em>处做好准备。"],
+    "線がちょうど自分に重なったところです。台の根元と同じ位置です。":["That is when the line is right on you, at the foot of the jump.","C’est quand la ligne est juste sur vous, au pied du tremplin.","Eli kun viiva on juuri kohdallasi, hyppyrin juurella.","선이 현재 위치와 딱 겹치는 곳, 점프대가 시작되는 위치입니다.","Det är när linjen är precis vid dig, där hoppet börjar.","Also wenn die Linie genau bei dir ist, am Fuß der Schanze.","Cioè quando la linea è proprio su di te, alla base del trampolino.","也就是线正好与你重合时，位置在跳台底部。"],
+    "踏み切ったら、<em>空中でもう一度タップ</em>できます。":["After takeoff you can <em>tap once more in the air</em>.","Après le décollage, vous pouvez <em>toucher encore une fois en l’air</em>.","Ponnistuksen jälkeen voit <em>napauttaa vielä kerran ilmassa</em>.","도약한 뒤 <em>공중에서 한 번 더 탭</em>할 수 있습니다.","Efter avstampet kan du <em>trycka en gång till i luften</em>.","Nach dem Absprung kannst du <em>in der Luft noch einmal tippen</em>.","Dopo lo stacco puoi <em>toccare ancora una volta in aria</em>.","起跳后可以<em>在空中再点击一次</em>。"],
+    "空中です。<em>着地の瞬間</em>にもう一度タップします。":["You’re in the air. Tap again <em>the moment you land</em>.","Vous êtes en l’air. Touchez encore <em>au moment de la réception</em>.","Olet ilmassa. Napauta uudelleen <em>alastulon hetkellä</em>.","공중입니다. <em>착지하는 순간</em> 한 번 더 탭합니다.","Du är i luften. Tryck igen <em>i landningsögonblicket</em>.","Du bist in der Luft. Tippe noch einmal <em>im Moment der Landung</em>.","Sei in aria. Tocca di nuovo <em>nel momento dell’atterraggio</em>.","现在在空中。<em>落地的瞬间</em>再点击一次。"],
+    "ここから自由に":["YOUR TURN","À VOUS DE JOUER","SINUN VUOROSI","이제 자유롭게","NU ÄR DET DIN TUR","JETZT BIST DU DRAN","ORA TOCCA A TE","接下来自由滑行"],
+    "あとは<em>ゴールまで滑ってみましょう</em>。":["Now <em>ski to the finish</em>.","Maintenant, <em>skiez jusqu’à l’arrivée</em>.","Nyt <em>laske maaliin</em>.","이제 <em>결승선까지 활주해 보세요</em>.","<em>Åk nu ända i mål</em>.","Fahr jetzt <em>bis ins Ziel</em>.","Ora <em>scia fino al traguardo</em>.","接下来<em>一直滑到终点吧</em>。"],
+    "コブは残り {0} 本、エアはあと 1 本。止めるのはここまでです。":["{0} moguls and 1 jump to go. No more pauses.","Encore {0} bosses et 1 saut. Plus de pauses.","Jäljellä {0} kumparetta ja 1 hyppy. Taukoja ei enää tule.","남은 모굴은 {0}개, 에어는 1번. 이제 멈추지 않습니다.","{0} pucklar och 1 hopp kvar. Inga fler pauser.","Noch {0} Buckel und 1 Sprung. Ab jetzt ohne Pausen.","Restano {0} gobbe e 1 salto. Niente più pause.","还剩 {0} 个雪包、1 次跳跃。之后不再暂停。"],
+    "いまです。<em>画面の左</em>をタップ。":["Now! Tap the <em>left side of the screen</em>.","Maintenant ! Touchez la <em>gauche de l’écran</em>.","Nyt! Napauta näytön <em>vasenta puolta</em>.","지금입니다. <em>화면 왼쪽</em>을 탭하세요.","Nu! Tryck på skärmens <em>vänstra sida</em>.","Jetzt! Tippe auf die <em>linke Seite des Bildschirms</em>.","Ora! Tocca il <em>lato sinistro dello schermo</em>.","就是现在。点击<em>屏幕左侧</em>。"],
+    "いまです。<em>画面の右</em>をタップ。":["Now! Tap the <em>right side of the screen</em>.","Maintenant ! Touchez la <em>droite de l’écran</em>.","Nyt! Napauta näytön <em>oikeaa puolta</em>.","지금입니다. <em>화면 오른쪽</em>을 탭하세요.","Nu! Tryck på skärmens <em>högra sida</em>.","Jetzt! Tippe auf die <em>rechte Seite des Bildschirms</em>.","Ora! Tocca il <em>lato destro dello schermo</em>.","就是现在。点击<em>屏幕右侧</em>。"],
+    "コブが線に重なっています。ここが PERFECT の位置。":["The mogul is on the line. This is the PERFECT spot.","La bosse est sur la ligne. C’est la position PERFECT.","Kumpare on viivan kohdalla. Tämä on PERFECT-kohta.","모굴이 선에 겹쳐 있습니다. 여기가 PERFECT 위치입니다.","Puckeln är på linjen. Det här är PERFECT-läget.","Der Buckel ist auf der Linie. Das ist die PERFECT-Position.","La gobba è sulla linea. Questa è la posizione PERFECT.","雪包与线重合。这里就是 PERFECT 的位置。"],
+    "タップしてください":["TAP NOW","TOUCHEZ","NAPAUTA","탭하세요","TRYCK NU","JETZT TIPPEN","TOCCA ORA","请点击"],
+    "いまタップ。<em>緑の SET ライン</em>が自分に重なりました。":["Tap now. The <em>green SET line</em> is right on you.","Touchez maintenant. La <em>ligne verte SET</em> est juste sur vous.","Napauta nyt. <em>Vihreä SET-viiva</em> on kohdallasi.","지금 탭하세요. <em>초록색 SET 라인</em>이 현재 위치와 겹쳤습니다.","Tryck nu. Den <em>gröna SET-linjen</em> är precis vid dig.","Jetzt tippen. Die <em>grüne SET-Linie</em> ist genau bei dir.","Tocca ora. La <em>linea verde SET</em> è proprio su di te.","现在点击。<em>绿色 SET 线</em>已与你重合。"],
+    "リップまであと {0} m。左右どちらをタップしても同じです。":["{0} m to the lip. Either side works.","{0} m avant le bord. Gauche ou droite, peu importe.","Hyppyrin nokalle {0} m. Kumpi tahansa puoli käy.","립까지 {0} m. 좌우 어느 쪽을 탭해도 같습니다.","{0} m till hoppkanten. Det spelar ingen roll vilken sida.","Noch {0} m bis zur Kante. Die Seite ist egal.","{0} m al bordo. Un lato vale l’altro.","距跳台末端 {0} m。点左侧或右侧都一样。"],
+    "いまタップ。<em>{0}</em>":["Tap now. <em>{0}</em>","Touchez maintenant. <em>{0}</em>","Napauta nyt. <em>{0}</em>","지금 탭하세요. <em>{0}</em>","Tryck nu. <em>{0}</em>","Jetzt tippen. <em>{0}</em>","Tocca ora. <em>{0}</em>","现在点击。<em>{0}</em>"],
+    "技の名前が出ている間に押します。練習では押すまで止まりますが、本番は着地のタップだけでもOK。":["Tap while the trick name is showing. Practice waits for you, but in a real run the landing tap alone is enough.","Touchez pendant que le nom de la figure s’affiche. Ici, le jeu vous attend ; en vraie descente, l’appui à la réception suffit.","Napauta, kun tempun nimi näkyy. Harjoituksessa odotetaan, mutta oikeassa laskussa pelkkä alastulon napautus riittää.","기술 이름이 표시되는 동안 누릅니다. 연습에서는 누를 때까지 멈추지만, 실전에서는 착지 탭만 해도 됩니다.","Tryck medan trickets namn visas. I träningen väntar vi, men i ett riktigt åk räcker det att trycka för landningen.","Tippe, solange der Trickname zu sehen ist. In der Übung wartet das Spiel, im normalen Lauf reicht das Tippen zur Landung.","Tocca mentre compare il nome del trick. Qui il gioco ti aspetta; in una discesa vera basta toccare all’atterraggio.","在动作名称显示期间点击。练习中会等你点击，实战只需在落地时点击。"],
+    "いまタップ。<em>ここが着地の瞬間</em>。":["Tap now. <em>This is the moment of landing</em>.","Touchez maintenant. <em>C’est l’instant de la réception</em>.","Napauta nyt. <em>Tämä on alastulon hetki</em>.","지금 탭하세요. <em>지금이 착지 순간</em>입니다.","Tryck nu. <em>Det här är landningsögonblicket</em>.","Jetzt tippen. <em>Das ist der Moment der Landung</em>.","Tocca ora. <em>Questo è il momento dell’atterraggio</em>.","现在点击。<em>这就是落地的瞬间</em>。"],
+    "早すぎると後傾、遅すぎると前傾になります。":["Too early and you lean back, too late and you pitch forward.","Trop tôt, vous partez en arrière ; trop tard, en avant.","Liian aikaisin nojaat taakse, liian myöhään eteen.","너무 빠르면 뒤로, 너무 늦으면 앞으로 기울어집니다.","För tidigt och du lutar bakåt, för sent och du lutar framåt.","Zu früh: Rücklage. Zu spät: Vorlage.","Troppo presto ti inclini indietro, troppo tardi in avanti.","过早会后倾，过晚会前倾。"],
+    "反対です。<em>画面の左</em>をタップ。":["Other side. Tap the <em>left side of the screen</em>.","De l’autre côté. Touchez la <em>gauche de l’écran</em>.","Toinen puoli. Napauta näytön <em>vasenta puolta</em>.","반대쪽입니다. <em>화면 왼쪽</em>을 탭하세요.","Andra sidan. Tryck på skärmens <em>vänstra sida</em>.","Andere Seite. Tippe auf die <em>linke Seite des Bildschirms</em>.","Dall’altra parte. Tocca il <em>lato sinistro dello schermo</em>.","反了。点击<em>屏幕左侧</em>。"],
+    "反対です。<em>画面の右</em>をタップ。":["Other side. Tap the <em>right side of the screen</em>.","De l’autre côté. Touchez la <em>droite de l’écran</em>.","Toinen puoli. Napauta näytön <em>oikeaa puolta</em>.","반대쪽입니다. <em>화면 오른쪽</em>을 탭하세요.","Andra sidan. Tryck på skärmens <em>högra sida</em>.","Andere Seite. Tippe auf die <em>rechte Seite des Bildschirms</em>.","Dall’altra parte. Tocca il <em>lato destro dello schermo</em>.","反了。点击<em>屏幕右侧</em>。"],
+    "コブがある側と同じ側をタップします。":["Tap the same side as the mogul.","Touchez du même côté que la bosse.","Napauta samaa puolta, jolla kumpare on.","모굴이 있는 쪽과 같은 쪽을 탭합니다.","Tryck på samma sida som puckeln.","Tippe auf die Seite, auf der der Buckel ist.","Tocca lo stesso lato della gobba.","点击雪包所在的一侧。"],
+    "PERFECT。<em>これがタイミング</em>です。":["PERFECT. <em>That’s the timing</em>.","PERFECT. <em>Voilà le bon timing</em>.","PERFECT. <em>Tämä on oikea ajoitus</em>.","PERFECT. <em>이것이 타이밍</em>입니다.","PERFECT. <em>Det är rätt timing</em>.","PERFECT. <em>Das ist das Timing</em>.","PERFECT. <em>Questo è il tempo giusto</em>.","PERFECT。<em>就是这个时机</em>。"],
+    "コブが線に重なった瞬間にタップする。それだけです。":["Tap the moment a mogul meets the line. That’s all there is to it.","Touchez au moment où la bosse atteint la ligne. C’est tout.","Napauta, kun kumpare osuu viivaan. Siinä kaikki.","모굴이 선에 겹치는 순간 탭합니다. 그게 전부입니다.","Tryck när puckeln når linjen. Det är allt.","Tippe, wenn der Buckel die Linie erreicht. Mehr ist es nicht.","Tocca quando la gobba raggiunge la linea. Tutto qui.","在雪包与线重合的瞬间点击，仅此而已。"],
+    "セット完了。<em>構えができました</em>。":["Set complete. <em>You’re in position</em>.","Set réussi. <em>Vous êtes en position</em>.","Set valmis. <em>Olet ponnistusasennossa</em>.","세트 완료. <em>자세가 잡혔습니다</em>.","Set klart. <em>Du är i position</em>.","Set geschafft. <em>Du bist in Position</em>.","Set completato. <em>Sei in posizione</em>.","SET 完成。<em>准备就绪</em>。"],
+    "この構えの出来が、エアの点に掛かります。":["How well you set affects your air score.","La qualité du set influe sur la note du saut.","Setin laatu vaikuttaa hypyn pisteisiin.","이 자세의 완성도가 에어 점수에 곱해집니다.","Hur bra ditt set är påverkar hoppoängen.","Wie gut dein Set ist, beeinflusst die Sprungnote.","La qualità del set incide sul punteggio del salto.","准备动作的好坏会影响空中得分。"],
+    "<em>{0}</em>　空中のボーナスです。":["<em>{0}</em> That’s an air bonus.","<em>{0}</em> C’est un bonus en l’air.","<em>{0}</em> Se on ilmabonus.","<em>{0}</em> 공중 보너스입니다.","<em>{0}</em> Det är en luftbonus.","<em>{0}</em> Das ist ein Bonus in der Luft.","<em>{0}</em> È un bonus in aria.","<em>{0}</em> 这是空中加分。"],
+    "ボーナスは成立しませんでした。":["No bonus this time.","Pas de bonus cette fois.","Bonusta ei tullut.","보너스를 얻지 못했습니다.","Ingen bonus den här gången.","Diesmal kein Bonus.","Nessun bonus questa volta.","加分动作未完成。"],
+    "PERFECT。<em>これで 1 本のエア</em>です。":["PERFECT. <em>That’s one complete jump</em>.","PERFECT. <em>Voilà un saut complet</em>.","PERFECT. <em>Siinä on yksi kokonainen hyppy</em>.","PERFECT. <em>이것으로 에어 1회</em>입니다.","PERFECT. <em>Det är ett helt hopp</em>.","PERFECT. <em>Das ist ein kompletter Sprung</em>.","PERFECT. <em>Questo è un salto completo</em>.","PERFECT。<em>这样就完成了一次跳跃</em>。"],
+    "セット・空中・着地の 3 回。空中のタップはしなくてもよく、踏み切る操作はありません。":["Three taps: set, air, landing. The air tap is optional, and takeoff is automatic.","Trois appuis : set, en l’air, réception. Celui en l’air est facultatif et le décollage est automatique.","Kolme napautusta: set, ilma, alastulo. Ilmassa ei tarvitse napauttaa, ja ponnistus on automaattinen.","세트, 공중, 착지의 3번입니다. 공중 탭은 하지 않아도 되고, 도약은 자동입니다.","Tre tryck: set, luft, landning. Trycket i luften är frivilligt och avstampet sker automatiskt.","Dreimal tippen: Set, Luft, Landung. Das Tippen in der Luft ist freiwillig, der Absprung geht automatisch.","Tre tocchi: set, aria, atterraggio. Quello in aria è facoltativo e lo stacco è automatico.","SET、空中、落地共点击三次。空中那次可以不点，起跳是自动的。"],
+    "板をつかみます（{0} GRAB）。":["Grab the ski ({0} GRAB).","Saisissez le ski ({0} GRAB).","Ota kiinni suksesta ({0} GRAB).","스키를 잡습니다({0} GRAB).","Ta tag i skidan ({0} GRAB).","Greif den Ski ({0} GRAB).","Afferra lo sci ({0} GRAB).","抓住雪板（{0} GRAB）。"],
+    "{0} に発展します。":["It becomes a {0}.","Elle devient {0}.","Siitä tulee {0}.","{0}으로 이어집니다.","Det blir en {0}.","Daraus wird ein {0}.","Diventa un {0}.","变为 {0}。"],
+    "{0} の形を保ちます。":["Hold the {0} pose.","Gardez la position {0}.","Pidä {0}-asento.","{0} 자세를 유지합니다.","Håll formen i {0}.","Halte die {0}-Pose.","Mantieni la forma del {0}.","保持 {0} 的姿势。"],
+    "技の難しさ（DD）が上がり、エアの点が伸びます。":["The trick’s difficulty (DD) goes up, and so does your air score.","La difficulté (DD) augmente, et la note du saut aussi.","Tempun vaikeus (DD) nousee, ja samalla hypyn pisteet.","기술 난이도(DD)가 올라 에어 점수가 높아집니다.","Svårighetsgraden (DD) ökar, och därmed hoppoängen.","Die Schwierigkeit (DD) steigt und damit auch die Sprungnote.","La difficoltà del trick (DD) sale e con essa il punteggio del salto.","动作难度（DD）提高，空中得分也随之增加。"],
+    "2 つの技を続けるダブルになり、技の難しさ（DD）が上がります。":["It’s now a double, two tricks in a row, so the difficulty (DD) goes up.","C’est un double, deux figures à la suite : la difficulté (DD) augmente.","Siitä tulee tupla, kaksi temppua peräkkäin, joten vaikeus (DD) nousee.","두 기술을 이어서 하는 더블이 되어 난이도(DD)가 올라갑니다.","Det blir en dubbel, två trick i rad, så svårighetsgraden (DD) ökar.","Es wird ein Doppel, zwei Tricks nacheinander, und die Schwierigkeit (DD) steigt.","Diventa un doppio, due trick di fila, e la difficoltà (DD) sale.","成为连做两个动作的双动作，难度（DD）提高。"],
+    "技の完成度（評価点）が上がります。":["The quality score of your trick goes up.","La note de qualité de la figure augmente.","Tempun laatupisteet nousevat.","기술 완성도(평가점)가 올라갑니다.","Trickets kvalitetspoäng ökar.","Die Qualitätsnote des Tricks steigt.","Il voto di qualità del trick sale.","动作完成度（质量分）提高。"],
+    "視点：テレビ":["View: TV","Vue : TV","Näkymä: TV","시점: TV","Vy: TV","Ansicht: TV","Vista: TV","视角：电视"],
+    "運動器ケア しまだ病院":["Shimada Hospital","Shimada Hospital","Shimada Hospital","Shimada Hospital","Shimada Hospital","Shimada Hospital","Shimada Hospital","运动器护理 岛田医院（Shimada Hospital）"],
+    "運動器ケア しまだ病院 SHIMADA HOSPITAL":["SHIMADA HOSPITAL","SHIMADA HOSPITAL","SHIMADA HOSPITAL","SHIMADA HOSPITAL","SHIMADA HOSPITAL","SHIMADA HOSPITAL","SHIMADA HOSPITAL","SHIMADA HOSPITAL"]
+  },
+  names:{"月岡 司":"T. TSUKIOKA","桐谷 陽":"Y. KIRITANI","如月 輝":"H. KISARAGI","氷室 空":"S. HIMURO","瀬川 環":"T. SEGAWA","天野 蛍":"H. AMANO","綾瀬 詩":"U. AYASE","雪村 岬":"M. YUKIMURA","橘 伊織":"I. TACHIBANA","真田 灯":"A. SANADA","桂木 泉":"I. KATSURAGI","三雲 慧":"K. MIKUMO","鳴海 昴":"S. NARUMI","東雲 巴":"T. SHINONOME","志賀 朔":"S. SHIGA","葉山 雫":"S. HAYAMA","夏目 眞":"M. NATSUME","麻生 暁":"A. ASO","御影 澪":"M. MIKAGE","久遠 光":"H. KUON","秋月 翼":"T. AKIZUKI","深町 瑞希":"M. FUKAMACHI","篠宮 渚":"N. SHINOMIYA","春日 薫":"K. KASUGA","神崎 真琴":"M. KANZAKI","七瀬 千尋":"C. NANASE","藤堂 優":"Y. TODO","水瀬 歩":"A. MINASE","羽田 楓":"K. HANEDA","桜井 蒼":"A. SAKURAI","柊 湊":"M. HIIRAGI","早瀬 悠":"Y. HAYASE","真壁 樹":"I. MAKABE","白石 晴":"H. SHIRAISHI","小野寺 律":"R. ONODERA","千早 航":"W. CHIHAYA","霧島 凛":"R. KIRISHIMA","宮坂 遥":"H. MIYASAKA","立花 碧":"A. TACHIBANA","朝比奈 葵":"A. ASAHINA"} };
+var LANG = (function(){
+  function ok(v){
+    v = String(v || '').toLowerCase().split(/[-_]/)[0];
+    return LANGS.some(function(l){ return l[0] === v; }) ? v : '';
+  }
+  var v = '', i;
+  try { v = ok(new URLSearchParams(location.search).get('lang')); } catch (e) { /* 無視 */ }
+  if (!v) try { v = ok(window.localStorage.getItem(LANG_KEY)); } catch (e) { /* 保存が使えない端末 */ }
+  var nav = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
+  for (i = 0; !v && i < nav.length; i++) v = ok(nav[i]);
+  return v || 'en';
+})();
+var LANG_IDX = 0;             // I18N の訳の並びの中の位置（日本語は -1）
+function langIdx(){
+  LANG_IDX = I18N.langs.indexOf(LANG);
+  document.documentElement.lang = LANG === 'zh' ? 'zh-Hans' : LANG;
+}
+langIdx();
+function TX(s){
+  var row = LANG_IDX < 0 ? null : I18N.t[s], a = arguments;
+  if (row) s = row[LANG_IDX];
+  else if (LANG_IDX >= 0 && window.__i18nMiss) window.__i18nMiss[s] = 1;   // 訳し残しの確認用
+  return a.length < 2 ? s : s.replace(/\{(\d)\}/g, function(m, n){ return a[+n + 1]; });
+}
+/* 他の選手の名前（架空）。日本語と中国語は漢字のまま、ほかはローマ字 */
+function nameT(s){ return LANG === 'ja' || LANG === 'zh' ? s : I18N.names[s] || s; }
+/* HTML に最初から書いてある文。起動時に 1 回だけ場所を覚え、言語が変わるたびに差し替える（日本語なら触らない） */
+var I18N_AT = [];
+function i18nScan(el){
+  var k = el.innerHTML.replace(/\s+/g, ' ').trim();
+  if (Object.prototype.hasOwnProperty.call(I18N.t, k)) { I18N_AT.push({ el: el, key: k, src: el.innerHTML }); return; }
+  for (var c = el.firstChild; c; c = c.nextSibling) {
+    if (c.nodeType === 1) { if (!/^(SCRIPT|STYLE|CANVAS|svg)$/i.test(c.tagName)) i18nScan(c); }
+    else if (c.nodeType === 3 && Object.prototype.hasOwnProperty.call(I18N.t, c.nodeValue.trim())) I18N_AT.push({ node: c, key: c.nodeValue.trim(), src: c.nodeValue });
+  }
+}
+function i18nStatic(){
+  I18N_AT.forEach(function(x){
+    if (x.el) x.el.innerHTML = LANG === 'ja' ? x.src : TX(x.key);
+    else x.node.nodeValue = LANG === 'ja' ? x.src : x.src.replace(x.key, function(){ return TX(x.key); });
+  });
+}
+i18nScan(document.getElementById('stage'));
+if (LANG !== 'ja') i18nStatic();
+document.addEventListener('DOMContentLoaded', function(){       // 「たてにしてね」はこのプログラムより後ろに書いてある
+  var n = I18N_AT.length;
+  i18nScan(document.getElementById('rotateOv'));
+  if (LANG !== 'ja' && I18N_AT.length > n) i18nStatic();
+});
+
 
 /* =========================================================================
    CONFIG
@@ -2020,8 +2279,8 @@ function airLeanRamp(u){
 var SET_LABEL = { perfect:'PERFECT SET', good:'GOOD SET', none:'NO SET' };
 
 var AIR_STAGE_LABEL = {
-  none:'（コブなし）', approach:'APPROACH', takeoff:'TAKEOFF',
-  flight:'FLIGHT', landed:'LANDING', done:'（コブなし）'
+  get none(){ return TX('（コブなし）'); }, approach:'APPROACH', takeoff:'TAKEOFF',
+  flight:'FLIGHT', landed:'LANDING', get done(){ return TX('（コブなし）'); }
 };
 
 var AIR_RESULT = {
@@ -2168,8 +2427,8 @@ function airBonusDone(b){ return b ? (b.type === 'grab' ? b.label + ' GRAB!' : b
 function airBonusEffectText(b){
   if (!b) return '';
   if (b.effect === 'dd')    return ' DD+' + CONFIG.grabDD.toFixed(2);
-  if (b.effect === 'ddAbs') return ' DD' + b.dd.toFixed(2) + (b.type === 'double' ? '（ダブル）' : '');
-  return ' 評価点×' + CONFIG.grabQuality.toFixed(2);
+  if (b.effect === 'ddAbs') return (b.type === 'double' ? TX(' DD{0}（ダブル）', b.dd.toFixed(2)) : ' DD' + b.dd.toFixed(2));
+  return TX(' 評価点×{0}', CONFIG.grabQuality.toFixed(2));
 }
 function canGrab(a){
   return !!a && !!airBonusOfAir(a) && a.stage === 'flight' && a.result === null &&
@@ -2659,6 +2918,7 @@ window.addEventListener('keyup', function(e){
 stage.addEventListener('pointerdown', function(e){
   soundUnlock();                                         // iOS は利用者が触るまで音を出せない
   if (e.target.closest('a, button')) return;                // HUD ボタンは対象外。ロゴのリンクも（★v8.47.2 iPhone で開かなかった）
+  if (e.target.closest('.trickTab, #grabPopBg, #langBg')) return;   // ★v8.49 click で動くもの。ここで止めると WebKit で click が来ない
   // ★v8.17 リプレイ中は滑りの入力がない。ここで preventDefault すると、iPhone（WebKit）で click が来ず、タップでスキップできない版がある
   if (REPLAY.active) return;
   e.preventDefault();
@@ -2990,9 +3250,9 @@ function freeTricks(){
 /* ツアー画面の「TOUR」の行：TOUR ・ 120 pt ・ 次の技まで あと 30 */
 function ptLine(db){
   if (!recordsAvailable) return 'TOUR';
-  var pts = db.points || 0, s = 'TOUR ・ ' + pts + ' pt';
+  var pts = db.points || 0, s = TX('TOUR ・ {0} pt', pts);
   var nx = ptSchedule().filter(function(u){ return pts < u.pt; })[0];
-  return nx ? s + ' ・ あと ' + (nx.pt - pts) + ' で ' + nx.label : s;   // ★v8.7 次に使えるようになるもの（技・グラブ）の名前
+  return nx ? TX('TOUR ・ {0} pt ・ あと {1} で {2}', pts, nx.pt - pts, nx.label) : s;   // ★v8.7 次に使えるようになるもの（技・グラブ）の名前
 }
 /* ★v8.7 技とグラブを合わせた解禁の順 */
 function ptSchedule(){
@@ -3015,11 +3275,11 @@ function applyTrickTabs(ctx, slot, lbl, row, avail, selected){
     lbl.classList.add('tabs');
     lbl.innerHTML = 'AIR ' + slot + ' ' + cats.map(function(c){
       return '<span class="trickTab' + (c.key === cur ? ' on' : '') + (c.key === selCat ? ' has' : '') +
-             '" data-air="' + slot + '" data-cat="' + c.key + '">' + c.label + '</span>';
+             '" data-air="' + slot + '" data-cat="' + c.key + '">' + TX(c.label) + '</span>';
     }).join('');
   } else {
     lbl.classList.remove('tabs');
-    lbl.textContent = 'AIR ' + slot + ' の技';
+    lbl.textContent = TX('AIR {0} の技', slot);
   }
   var bs = row.querySelectorAll('.trickbtn');
   for (var i = 0; i < bs.length; i++) {
@@ -3038,12 +3298,12 @@ function ptNoticeMaybe(){
   db.ptSeen = un.length; db.gSeen = gu.length;
   tourSave(db);
   var el = document.getElementById('ptNotice');
-  var tS = fresh.map(function(t){ return CONFIG.airTricks[t].label; }).join('・');
-  var gS = gFresh.map(function(g){ return CONFIG.grabTypes[g].label; }).join('・');
+  var tS = fresh.map(function(t){ return CONFIG.airTricks[t].label; }).join(LANG === 'ja' ? '・' : ', ');
+  var gS = gFresh.map(function(g){ return CONFIG.grabTypes[g].label; }).join(LANG === 'ja' ? '・' : ', ');
   // ★v8.7 グラブも知らせる
-  el.textContent = (tS && gS) ? '新しい技 ' + tS + ' と グラブ ' + gS + ' が使えるようになりました'
-                 : tS ? '新しい技 ' + tS + ' が使えるようになりました'
-                 : '新しいグラブ ' + gS + ' が使えるようになりました';
+  el.textContent = (tS && gS) ? TX('新しい技 {0} と グラブ {1} が使えるようになりました', tS, gS)
+                 : tS ? TX('新しい技 {0} が使えるようになりました', tS)
+                 : TX('新しいグラブ {0} が使えるようになりました', gS);
   el.classList.remove('hidden');
   if (PT_NOTICE_TIMER) clearTimeout(PT_NOTICE_TIMER);
   PT_NOTICE_TIMER = setTimeout(function(){ el.classList.add('hidden'); }, 3000);
@@ -3064,7 +3324,7 @@ function grabPopFor(ctx, slot, t){
   var b = ov.querySelector('.trickbtn[data-air="' + slot + '"][data-trick="' + t + '"]');
   if (!b) { grabPopClose(); return; }
   var un = grabUnlocked(tourLoad()), cur = grabKindFor(slot);
-  var h = '<div class="gpHead">AIR ' + slot + ' ' + trickShortLabel(t) + ' のグラブ</div>';
+  var h = '<div class="gpHead">' + TX('AIR {0} {1} のグラブ', slot, trickShortLabel(t)) + '</div>';
   for (var i = 0; i < CONFIG.grabUnlocks.length; i++) {
     var g = CONFIG.grabUnlocks[i].grab, ok = un.indexOf(g) >= 0;
     h += '<button type="button" class="gItem' + (ok ? '' : ' lock') + (g === cur ? ' on' : '') + '" data-g="' + g + '"' +
@@ -3122,31 +3382,31 @@ function renderTour(db){
     var e = CONFIG.tour[i], un = tourUnlocked(i, db), cl = db.cleared.indexOf(e.key) >= 0;
     // ★v8.1 2 行目に挑戦回数（§32.10）。v8.0 のうちに通過した大会は何回目か分からないので CLEAR のまま
     var nT = db.tries[e.key], nC = db.clearTry[e.key], ts = '', cnt = false;
-    if (cl) { if (typeof nC === 'number') { ts = nC + '回目で通過'; cnt = true; } else ts = 'CLEAR'; }
+    if (cl) { if (typeof nC === 'number') { ts = TX('{0}回目で通過', nC); cnt = true; } else ts = 'CLEAR'; }
     else if (!un) ts = 'LOCK';
-    else if (typeof nT === 'number' && nT > 0) { ts = '挑戦 ' + nT + '回'; cnt = true; }
+    else if (typeof nT === 'number' && nT > 0) { ts = TX('挑戦 {0}回', nT); cnt = true; }
     h += '<button class="tstep' + (e.key === TOUR.key ? ' on' : '') + (un ? '' : ' lock') +
          (cl ? ' clear' : '') + '" type="button" data-tour="' + e.key + '"' + (un ? '' : ' disabled') + '>' +
-         '<span class="tn">' + e.step[0] + '<br>' + e.step[1] + '</span>' +
+         '<span class="tn">' + TX(e.step.join('|')).replace('|', '<br>') + '</span>' +
          '<span class="ts' + (cnt ? ' cnt' : '') + '">' + ts + '</span></button>';
   }
   document.getElementById('tourSteps').innerHTML = h;
-  document.getElementById('tourChamp').textContent = db.champion ? '★ ツアー制覇 ★' : '';
+  document.getElementById('tourChamp').textContent = db.champion ? TX('★ ツアー制覇 ★') : '';
 
-  document.getElementById('tourName').textContent = ev.name;
-  document.getElementById('tourNote').textContent = ev.note;
+  document.getElementById('tourName').textContent = TX(ev.name);
+  document.getElementById('tourNote').textContent = TX(ev.note);
   document.getElementById('tourMeta').textContent =
-    ev.course ? ev.courseM + ' m・斜度 ' + ev.course.slope + '°・実測のコブ・' + ev.field + ' 人中 ' + ev.passRank + ' 位以内で通過'   // 1 行に収める（協賛枠を下げない）
-              : ev.courseM + ' m ・ 出場 ' + ev.field + ' 人 ・ ' + ev.passRank + ' 位以内で通過';
+    ev.course ? TX('{0} m・斜度 {1}°・実測のコブ・{2} 人中 {3} 位以内で通過', ev.courseM, ev.course.slope, ev.field, ev.passRank)   // 1 行に収める（協賛枠を下げない）
+              : TX('{0} m ・ 出場 {1} 人 ・ {2} 位以内で通過', ev.courseM, ev.field, ev.passRank);
   var best = db.best[tourBestKey(ev)], nTry = db.tries[ev.key], nClr = db.clearTry[ev.key];
   // ★v8.1 自己ベストの行に挑戦回数と「何回目で通過」を足す（§32.10）。行は増やさない
-  var bl = typeof best === 'number' ? '自己ベスト ' + best.toFixed(2) :
-           typeof db.best[ev.key] === 'number' ? '前のコース ' + db.best[ev.key].toFixed(2) : 'はじめての出場';
+  var bl = typeof best === 'number' ? TX('自己ベスト {0}', best.toFixed(2)) :
+           typeof db.best[ev.key] === 'number' ? TX('前のコース {0}', db.best[ev.key].toFixed(2)) : TX('はじめての出場');
   if (typeof nTry === 'number' && nTry > 0) {
-    bl += ' ・ 挑戦 ' + nTry + ' 回';
-    if (typeof nClr === 'number') bl += '（' + nClr + ' 回目で通過）';
+    bl += TX(' ・ 挑戦 {0} 回', nTry);
+    if (typeof nClr === 'number') bl += TX('（{0} 回目で通過）', nClr);
   }
-  document.getElementById('tourBest').textContent = !recordsAvailable ? 'この端末では記録を保存できません' : bl;
+  document.getElementById('tourBest').textContent = !recordsAvailable ? TX('この端末では記録を保存できません') : bl;
 
   // 使える技だけ出す。この大会で新しく使えるようになった技に NEW を付ける（§32.2）
   var sel = { '1': CONFIG.selectedAir1, '2': CONFIG.selectedAir2 };
@@ -3167,7 +3427,7 @@ function renderTour(db){
   document.getElementById('tourSub').textContent = ptLine(db);
   document.getElementById('tourRepeat').textContent =
     (!CONFIG.airRepeatCounts && CONFIG.selectedAir1 === CONFIG.selectedAir2)
-      ? '同じ技の 2 本目は AIR SCORE に入りません（FIS のリピート規定）' : '';
+      ? TX('同じ技の 2 本目は AIR SCORE に入りません（FIS のリピート規定）') : '';
 }
 
 (function(){
@@ -3213,7 +3473,7 @@ function renderTour(db){
 
 /* 順位（§32.5）。★同点は自分が上。固定の表なので、同じ点なら何度やっても同じ順位になる */
 function tourStandings(ev, total){
-  var rows = ev.scores.map(function(sc, i){ return { name: ev.names[i], score: sc }; });
+  var rows = ev.scores.map(function(sc, i){ return { name: nameT(ev.names[i]), score: sc }; });
   rows.sort(function(a, b){ return b.score - a.score; });
   var ahead = 0;
   for (var i = 0; i < rows.length; i++) if (rows[i].score > total) ahead++;
@@ -3253,15 +3513,15 @@ function tourPush(s){
 }
 
 function tourPbLine(info){
-  if (!info.saved) return { text: 'この端末では記録を保存できません', sub: true };
-  if (info.isPb && info.prevBest === null) return { text: info.newCourse ? '★ 新しいコースの初記録' : '★ この大会の初記録', sub: false };
-  if (info.isPb) return { text: '★ この大会の自己ベスト更新（これまで ' + info.prevBest.toFixed(2) + '）', sub: false };
-  return { text: 'この大会の自己ベストは ' + info.prevBest.toFixed(2), sub: true };
+  if (!info.saved) return { text: TX('この端末では記録を保存できません'), sub: true };
+  if (info.isPb && info.prevBest === null) return { text: info.newCourse ? TX('★ 新しいコースの初記録') : TX('★ この大会の初記録'), sub: false };
+  if (info.isPb) return { text: TX('★ この大会の自己ベスト更新（これまで {0}）', info.prevBest.toFixed(2)), sub: false };
+  return { text: TX('この大会の自己ベストは {0}', info.prevBest.toFixed(2)), sub: true };
 }
 
 /* 順位表（§32.6）。★自分の前後 2 人と通過ラインだけ。全員は出さない（画面が足りない） */
 function tourTableHtml(info){
-  var me = { name: 'あなた', score: info.total, me: true };
+  var me = { name: TX('あなた'), score: info.total, me: true };
   var list = info.rows.slice();
   list.splice(info.rank - 1, 0, me);                      // 同点は自分が上なので、この位置でよい
   var N = list.length, meI = info.rank - 1, lineI = info.passRank - 1;
@@ -3272,21 +3532,21 @@ function tourTableHtml(info){
   if (lineI === b + 1) b++;
   function row(i){
     var r = list[i];
-    return '<div class="tsRow' + (r.me ? ' me' : '') + '"><span class="rk">' + (i + 1) + '位</span>' +
+    return '<div class="tsRow' + (r.me ? ' me' : '') + '"><span class="rk">' + TX('{0}位', i + 1) + '</span>' +
            '<span class="nm">' + spEsc(r.name) + '</span><span class="sc">' + r.score.toFixed(2) + '</span></div>';
   }
-  var LINE = '<div class="tsLine"><span>通過ライン</span></div>', GAP = '<div class="tsGap">⋮</div>';
+  var LINE = '<div class="tsLine"><span>' + TX('通過ライン') + '</span></div>', GAP = '<div class="tsGap">⋮</div>';
   var h = '';
   if (lineI < a) h += row(lineI) + LINE + GAP;
   for (var i = a; i <= b; i++) { h += row(i); if (i === lineI) h += LINE; }
   if (lineI > b) h += GAP + row(lineI) + LINE;
 
   var head = info.champion
-    ? '<div class="tsHead pass">★ ツアー制覇！　' + info.rank + ' 位 / ' + info.field + ' 人</div>'
+    ? '<div class="tsHead pass">' + TX('★ ツアー制覇！　{0} 位 / {1} 人', info.rank, info.field) + '</div>'
     : info.passed
-      ? '<div class="tsHead pass">通過！　' + info.rank + ' 位 / ' + info.field + ' 人</div>'
-      : '<div class="tsHead fail">' + info.rank + ' 位 / ' + info.field + ' 人　あと ' +
-        info.need.toFixed(2) + ' 点で通過</div>';
+      ? '<div class="tsHead pass">' + TX('通過！　{0} 位 / {1} 人', info.rank, info.field) + '</div>'
+      : '<div class="tsHead fail">' +
+        TX('{0} 位 / {1} 人　あと {2} 点で通過', info.rank, info.field, info.need.toFixed(2)) + '</div>';
   return head + h;
 }
 
@@ -3297,19 +3557,20 @@ function renderResultMode(s){
   var tour = !!(info && info.tour);
   document.getElementById('resTour').innerHTML = tour ? tourTableHtml(info) : '';
   bNext.hidden = !(tour && info.next);
-  bRetry.textContent = (info && info.tutorial) ? '大会へ進む' : tour ? 'もう一度' : 'RETRY';   // ★v8.17 チュートリアルのあとは大会へ
+  bRetry.textContent = (info && info.tutorial) ? TX('大会へ進む') : tour ? TX('もう一度') : 'RETRY';   // ★v8.17 チュートリアルのあとは大会へ
   // 通過したら「次の大会へ」を主ボタンにする。届かなかったら「もう一度」が主（§32.6）
   bRetry.classList.toggle('ghost', tour && !!info.next);
   var cmp = tour;
   bNext.classList.toggle('cmp', cmp); bRetry.classList.toggle('cmp', cmp); bHome.classList.toggle('cmp', cmp);
   if (tour) {
     var ev = tourEv(info.key);
-    document.getElementById('resDiff').textContent = ev.name + '　COURSE ' + s.mogulCount + ' TURNS';
+    document.getElementById('resDiff').textContent = TX(ev.name) + '　COURSE ' + s.mogulCount + ' TURNS';
   }
 }
 
 /* ---- オーバーレイ（§19.2）---- */
 function hideOverlays(){
+  langPopClose();
   elStartOv.classList.add('hidden');
   elResultOv.classList.add('hidden');
   elRankOv.classList.add('hidden');
@@ -3319,12 +3580,12 @@ function hideOverlays(){
 }
 
 // 難易度の表示名と説明（§7.4）
-var DIFF_LABEL = { beginner:'初級', intermediate:'中級', advanced:'上級', veryHard:'超級' };
+var DIFF_LABEL = { get beginner(){ return TX('初級'); }, get intermediate(){ return TX('中級'); }, get advanced(){ return TX('上級'); }, get veryHard(){ return TX('超級'); } };   // ★v8.49
 var DIFF_NOTE  = {
-  beginner:     'コブ間隔は一定。判定もやさしい',
-  intermediate: '中間部が揺らぐ。詰まる区間と開く区間',
-  advanced:     '全区間で大きく変わる。スピードも速い',
-  veryHard:     '極端に詰まり、極端に開く。最速'
+  get beginner(){ return TX('コブ間隔は一定。判定もやさしい'); },
+  get intermediate(){ return TX('中間部が揺らぐ。詰まる区間と開く区間'); },
+  get advanced(){ return TX('全区間で大きく変わる。スピードも速い'); },
+  get veryHard(){ return TX('極端に詰まり、極端に開く。最速'); }
 };
 
 // 生成されたコースの実際のコブ間隔（m）。区間をまたぐ間隔（エア区間）は除く
@@ -3337,8 +3598,8 @@ function spacingRangeText(){
     if (g > mx) mx = g;
   }
   if (!isFinite(mn)) return '';
-  return (mx - mn < 0.005) ? mn.toFixed(2) + ' m 固定'
-                           : mn.toFixed(2) + '〜' + mx.toFixed(2) + ' m';
+  return (mx - mn < 0.005) ? TX('{0} m 固定', mn.toFixed(2))
+                           : TX('{0}〜{1} m', mn.toFixed(2), mx.toFixed(2));
 }
 
 /* =========================================================================
@@ -3433,11 +3694,13 @@ function recordsPush(s){
 }
 
 function fmtDay(ms){
+  if (LANG !== 'ja') return new Date(ms).toLocaleDateString(LANG, { month: 'numeric', day: 'numeric' });   // ★v8.49 日と月の順は国で違う
   var d = new Date(ms);
   return (d.getMonth() + 1) + '/' + d.getDate();
 }
 function fmtDayTime(ms){
   var d = new Date(ms), p = function(n){ return (n < 10 ? '0' : '') + n; };
+  if (LANG !== 'ja') return fmtDay(ms) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 function trickPair(e){
@@ -3448,15 +3711,15 @@ function trickPair(e){
 function pbLineText(info){
   if (!info) return { text:'', sub:false };
   if (info.tour)          return tourPbLine(info);
-  if (info.tutorial)      return { text:'練習ランのため記録には残していません', sub:true };
-  if (!info.saved)        return { text:'この端末では記録を保存できません', sub:true };
+  if (info.tutorial)      return { text:TX('練習ランのため記録には残していません'), sub:true };
+  if (!info.saved)        return { text:TX('この端末では記録を保存できません'), sub:true };
   if (info.isPb && info.prevBest === null)
-    return { text:'★ この難易度の初記録', sub:false };
+    return { text:TX('★ この難易度の初記録'), sub:false };
   if (info.isPb)
-    return { text:'★ 自己ベスト更新（これまで ' + info.prevBest.toFixed(2) + '）', sub:false };
+    return { text:TX('★ 自己ベスト更新（これまで {0}）', info.prevBest.toFixed(2)), sub:false };
   if (info.rank)
-    return { text:'自己ベスト ' + info.rank + ' 位', sub:false };
-  return { text:'自己ベストは ' + (info.prevBest !== null ? info.prevBest.toFixed(2) : '—'), sub:true };
+    return { text:TX('自己ベスト {0} 位', info.rank), sub:false };
+  return { text:TX('自己ベストは {0}', info.prevBest !== null ? info.prevBest.toFixed(2) : '—'), sub:true };
 }
 
 function showRanking(){
@@ -3491,10 +3754,10 @@ function showRanking(){
   var titles = document.querySelectorAll('#rankCard .resSecTitle');
   for (var i = 0; i < titles.length; i++) titles[i].style.display = none ? 'none' : '';
   document.getElementById('rankEmpty').textContent = !recordsAvailable
-    ? 'この端末では記録を保存できません。プライベートブラウズを解除するか、別のブラウザでお試しください。'
-    : (none ? 'この難易度の記録はまだありません。1 本滑ると残ります。' : '');
+    ? TX('この端末では記録を保存できません。プライベートブラウズを解除するか、別のブラウザでお試しください。')
+    : (none ? TX('この難易度の記録はまだありません。1 本滑ると残ります。') : '');
 
-  document.getElementById('rankNote').textContent =
+  document.getElementById('rankNote').textContent = LANG !== 'ja' ? TX('@rankNote', CONFIG.recordKeepRuns, CONFIG.recordKeepBest) :
     'コースは毎回同じ配置なので、同じ難易度どうしは比べられます。' +
     '記録はこの端末にだけ残ります（直近 ' + CONFIG.recordKeepRuns + ' 件／ベスト ' +
     CONFIG.recordKeepBest + ' 件は消えません）。';
@@ -3542,7 +3805,7 @@ window.currentMaxScore = currentMaxScore;
    技ごとに掴み方も効果も違うので、選んだ技に対して何が起きるかを滑る前に出す */
 function grabNoteOf(trickKey, n){
   var g = airBonusOf(trickKey, grabKindFor(n));
-  if (!g) return 'AIR ' + n + ' ボーナスなし';
+  if (!g) return TX('AIR {0} ボーナスなし', n);
   return 'AIR ' + n + ' ' + g.label + airBonusEffectText(g);
 }
 
@@ -4200,48 +4463,47 @@ function tutEnter(i){
   if (name === 'turnStop1' || name === 'turnStop2') {
     T.scale = 0.42;
     T.target = tutFirstTarget();
-    tutShow('ターン ' + (i + 1) + ' / 2',
+    tutShow(TX('ターン {0} / 2', i + 1),
             name === 'turnStop1'
-              ? 'コブが近づいてきます。<em>判定ライン（点線）に重なった瞬間</em>で止めます。'
-              : 'もう一度。ターンは<em>左右交互</em>です。',
+              ? TX('コブが近づいてきます。<em>判定ライン（点線）に重なった瞬間</em>で止めます。')
+              : TX('もう一度。ターンは<em>左右交互</em>です。'),
             '', '', null);
   } else if (name === 'slow') {
     T.scale = CONFIG.tutSlowScale;
     T.base = tutJudgedCount();
-    tutShow('ゆっくり滑る',
-            'このリズムで、<em>左右交互にタップ</em>。',
-            'いまは通常の ' + Math.round(CONFIG.tutSlowScale * 100) + '% の速さです。外しても止まりません。',
+    tutShow(TX('ゆっくり滑る'),
+            TX('このリズムで、<em>左右交互にタップ</em>。'),
+            TX('いまは通常の {0}% の速さです。外しても止まりません。', Math.round(CONFIG.tutSlowScale * 100)),
             '', null);
   } else if (name === 'normal') {
     T.scale = 1;
     T.base = tutJudgedCount();
-    tutShow('通常の速さ', 'ここから<em>本番と同じ速さ</em>です。', '', '', null);
+    tutShow(TX('通常の速さ'), TX('ここから<em>本番と同じ速さ</em>です。'), '', '', null);
   } else if (name === 'airSet') {
     T.scale = 0.5;
     T.air = a;
     // ★前にしか飛ばさない。後ろへ戻すと通過ずみのコブとエアの状態が壊れる
     var jump = a.dApproach - CONFIG.pxPerMeter * 6;
     if (G.playerD < jump) tutJumpTo(jump);
-    tutShow('エア ①セット', 'エア台が来ます。<em>緑の SET ライン</em>で構えを作ります。',
-            '線がちょうど自分に重なったところです。台の根元と同じ位置です。', '', null);
+    tutShow(TX('エア ①セット'), TX('エア台が来ます。<em>緑の SET ライン</em>で構えを作ります。'),
+            TX('線がちょうど自分に重なったところです。台の根元と同じ位置です。'), '', null);
   } else if (name === 'airGrab') {
     // ★v7.8 空中のボーナス（グラブ・技の発展・形を保つ）を教える。ボーナスのない技なら飛ばす
     if (!airBonusOf(a.trick)) { tutEnter(i + 1); return; }
     T.scale = 0.5;
     T.air = a;
-    tutShow('エア ②空中', '踏み切ったら、<em>空中でもう一度タップ</em>できます。', '', '', null);
+    tutShow(TX('エア ②空中'), TX('踏み切ったら、<em>空中でもう一度タップ</em>できます。'), '', '', null);
   } else if (name === 'airLand') {
     T.scale = 0.5;
     T.air = a;
-    tutShow('エア ③着地', '空中です。<em>着地の瞬間</em>にもう一度タップします。', '', '', null);
+    tutShow(TX('エア ③着地'), TX('空中です。<em>着地の瞬間</em>にもう一度タップします。'), '', '', null);
   } else if (name === 'free') {
     // 教えるのはここまで。あとは止めずにゴールまで滑ってもらう（§19.7）
     T.scale = 1;
     markTutSeen();
     tutHideSide();
-    tutShow('ここから自由に', 'あとは<em>ゴールまで滑ってみましょう</em>。',
-            'コブは残り ' + tutRemainingTurns() + ' 本、エアはあと 1 本。' +
-            '止めるのはここまでです。',
+    tutShow(TX('ここから自由に'), TX('あとは<em>ゴールまで滑ってみましょう</em>。'),
+            TX('コブは残り {0} 本、エアはあと 1 本。止めるのはここまでです。', tutRemainingTurns()),
             '', null);
     T.free = true;
     T.msgT = 3.0;                 // 帯を 3 秒だけ残してから消す。コースは止めない
@@ -4304,10 +4566,10 @@ function tutPostMove(dt){
     if (G.playerD >= m.d) {                 // ★判定ラインちょうどで止める
       G.playerD = m.d;
       T.wait = true;
-      tutShow('ターン ' + (T.i + 1) + ' / 2',
-              'いまです。<em>' + (m.side < 0 ? '画面の左' : '画面の右') + '</em>をタップ。',
-              'コブが線に重なっています。ここが PERFECT の位置。',
-              'タップしてください', m.side < 0 ? 'left' : 'right');
+      tutShow(TX('ターン {0} / 2', T.i + 1),
+              m.side < 0 ? TX('いまです。<em>画面の左</em>をタップ。') : TX('いまです。<em>画面の右</em>をタップ。'),
+              TX('コブが線に重なっています。ここが PERFECT の位置。'),
+              TX('タップしてください'), m.side < 0 ? 'left' : 'right');
     }
   } else if (name === 'slow' || name === 'normal') {
     var need = name === 'slow' ? CONFIG.tutSlowTurns : CONFIG.tutNormalTurns;
@@ -4318,9 +4580,9 @@ function tutPostMove(dt){
     if (a && !a.setDone && G.playerD >= a.dSet) {   // ★セットの理想位置ちょうどで止める
       G.playerD = a.dSet;
       T.wait = true;
-      tutShow('エア ①セット', 'いまタップ。<em>緑の SET ライン</em>が自分に重なりました。',
-              'リップまであと ' + CONFIG.airSetIdealM + ' m。左右どちらをタップしても同じです。',
-              'タップしてください', 'both');
+      tutShow(TX('エア ①セット'), TX('いまタップ。<em>緑の SET ライン</em>が自分に重なりました。'),
+              TX('リップまであと {0} m。左右どちらをタップしても同じです。', CONFIG.airSetIdealM),
+              TX('タップしてください'), 'both');
     }
   } else if (name === 'airGrab') {
     var g = T.air;
@@ -4330,9 +4592,9 @@ function tutPostMove(dt){
     if (g && g.stage === 'flight' && !g.bonusOn && g.u >= gu) {
       G.playerD = g.dLip + gu * (g.dLand - g.dLip);
       T.wait = true;
-      tutShow('エア ②空中', 'いまタップ。<em>' + tutBonusWhat(g.trick) + '</em>',
-              '技の名前が出ている間に押します。練習では押すまで止まりますが、本番は着地のタップだけでもOK。',
-              'タップしてください', 'both');
+      tutShow(TX('エア ②空中'), TX('いまタップ。<em>{0}</em>', tutBonusWhat(g.trick)),
+              TX('技の名前が出ている間に押します。練習では押すまで止まりますが、本番は着地のタップだけでもOK。'),
+              TX('タップしてください'), 'both');
     }
   } else if (name === 'airLand') {
     var b = T.air;
@@ -4340,9 +4602,9 @@ function tutPostMove(dt){
     if (b && b.stage === 'flight' && b.result === null && G.playerD >= b.dLand) {
       G.playerD = b.dLand;                          // ★理想の着地点ちょうどで止める
       T.wait = true;
-      tutShow('エア ③着地', 'いまタップ。<em>ここが着地の瞬間</em>。',
-              '早すぎると後傾、遅すぎると前傾になります。',
-              'タップしてください', 'both');
+      tutShow(TX('エア ③着地'), TX('いまタップ。<em>ここが着地の瞬間</em>。'),
+              TX('早すぎると後傾、遅すぎると前傾になります。'),
+              TX('タップしてください'), 'both');
     }
   }
 }
@@ -4361,18 +4623,18 @@ function tutInput(dir, tMs){
   if (name === 'turnStop1' || name === 'turnStop2') {
     var m = T.target;
     if (dir !== m.side) {                   // 逆はやり直し。減点にはしない
-      tutShow('ターン ' + (T.i + 1) + ' / 2',
-              '反対です。<em>' + (m.side < 0 ? '画面の左' : '画面の右') + '</em>をタップ。',
-              'コブがある側と同じ側をタップします。',
-              'タップしてください', m.side < 0 ? 'left' : 'right');
+      tutShow(TX('ターン {0} / 2', T.i + 1),
+              m.side < 0 ? TX('反対です。<em>画面の左</em>をタップ。') : TX('反対です。<em>画面の右</em>をタップ。'),
+              TX('コブがある側と同じ側をタップします。'),
+              TX('タップしてください'), m.side < 0 ? 'left' : 'right');
       return true;
     }
     G.tutPass = true;                       // 再入を防ぐ
     handleTurnInput(dir, tMs);              // ★本物の判定を通す。止めているので PERFECT になる
     G.tutPass = false;
     T.wait = false; tutHideSide();
-    tutShow('ターン ' + (T.i + 1) + ' / 2', 'PERFECT。<em>これがタイミング</em>です。',
-            'コブが線に重なった瞬間にタップする。それだけです。', '', null);
+    tutShow(TX('ターン {0} / 2', T.i + 1), TX('PERFECT。<em>これがタイミング</em>です。'),
+            TX('コブが線に重なった瞬間にタップする。それだけです。'), '', null);
     T.hold = CONFIG.tutHoldTime;
     return true;
   }
@@ -4380,8 +4642,8 @@ function tutInput(dir, tMs){
   if (name === 'airSet') {
     resolveAirSet(T.air, tMs);              // ★本物の判定。位置を合わせてあるので perfect
     T.wait = false; tutHideSide();
-    tutShow('エア ①セット', 'セット完了。<em>構えができました</em>。',
-            'この構えの出来が、エアの点に掛かります。', '', null);
+    tutShow(TX('エア ①セット'), TX('セット完了。<em>構えができました</em>。'),
+            TX('この構えの出来が、エアの点に掛かります。'), '', null);
     T.hold = CONFIG.tutHoldTime;
     return true;
   }
@@ -4389,7 +4651,7 @@ function tutInput(dir, tMs){
   if (name === 'airGrab') {
     var ok = resolveAirGrab(T.air);         // ★本物の処理。窓のまん中で止めてあるので必ず成立する
     T.wait = false; tutHideSide();
-    tutShow('エア ②空中', ok ? '<em>' + airBonusDone(airBonusOf(T.air.trick)) + '</em>　空中のボーナスです。' : 'ボーナスは成立しませんでした。',
+    tutShow(TX('エア ②空中'), ok ? TX('<em>{0}</em>　空中のボーナスです。', airBonusDone(airBonusOf(T.air.trick))) : TX('ボーナスは成立しませんでした。'),
             tutBonusEffect(T.air.trick), '', null);
     T.hold = CONFIG.tutHoldTime;
     return true;
@@ -4398,8 +4660,8 @@ function tutInput(dir, tMs){
   if (name === 'airLand') {
     resolveAirLanding(T.air, tMs);          // ★本物の判定。位置を合わせてあるので perfect
     T.wait = false; tutHideSide();
-    tutShow('エア ③着地', 'PERFECT。<em>これで 1 本のエア</em>です。',
-            'セット・空中・着地の 3 回。空中のタップはしなくてもよく、踏み切る操作はありません。', '', null);
+    tutShow(TX('エア ③着地'), TX('PERFECT。<em>これで 1 本のエア</em>です。'),
+            TX('セット・空中・着地の 3 回。空中のタップはしなくてもよく、踏み切る操作はありません。'), '', null);
     T.hold = CONFIG.tutHoldTime;
     return true;
   }
@@ -4410,16 +4672,16 @@ function tutInput(dir, tMs){
 function tutBonusWhat(trick){
   var b = airBonusOf(trick), t = (CONFIG.airTricks[trick] || {}).label || trick;
   if (!b) return '';
-  if (b.type === 'grab')   return '板をつかみます（' + b.label + ' GRAB）。';
-  if (b.type === 'double') return b.label + ' に発展します。';     // 1 行に収める（320px）
-  return t + ' の形を保ちます。';
+  if (b.type === 'grab')   return TX('板をつかみます（{0} GRAB）。', b.label);
+  if (b.type === 'double') return TX('{0} に発展します。', b.label);     // 1 行に収める（320px）
+  return TX('{0} の形を保ちます。', t);
 }
 function tutBonusEffect(trick){
   var b = airBonusOf(trick);
   if (!b) return '';
-  if (b.type === 'grab')   return '技の難しさ（DD）が上がり、エアの点が伸びます。';
-  if (b.type === 'double') return '2 つの技を続けるダブルになり、技の難しさ（DD）が上がります。';
-  return '技の完成度（評価点）が上がります。';
+  if (b.type === 'grab')   return TX('技の難しさ（DD）が上がり、エアの点が伸びます。');
+  if (b.type === 'double') return TX('2 つの技を続けるダブルになり、技の難しさ（DD）が上がります。');
+  return TX('技の完成度（評価点）が上がります。');
 }
 
 /* 教える役目を終えてチュートリアルを解く。ランはそのまま続く（§19.7）。
@@ -4445,14 +4707,12 @@ window.endTutorial = endTutorial;
 function showHelp(){
   // 距離はここでも CONFIG から出す（§17.3.2 の理想位置を変えたら文章も追従する）
   document.getElementById('helpSetM').textContent =
-    'リップとの距離を目で測って合わせるのがコツ。目安は ' +
-    CONFIG.airSetIdealM + ' m くらい手前。';
+    TX('リップとの距離を目で測って合わせるのがコツ。目安は {0} m くらい手前。', CONFIG.airSetIdealM);
   var m = currentMaxScore();
   document.getElementById('helpScore').textContent =
-    'TURN ' + CONFIG.turnScoreMax + ' ＋ AIR ' + CONFIG.airScoreMax +
-    ' ＋ TIME ' + CONFIG.timeScoreMax + ' ＝ ' + CONFIG.totalScoreMax + ' 点。' +
-    (CONFIG.airRepeatCounts ? '' : 'AIR は同じ技を 2 本跳ぶと 2 本目がカウントされない（FIS と同じ）。') +
-    'タイムはコース長から決まるペースタイムとの比で点になる。';
+    TX('TURN {0} ＋ AIR {1} ＋ TIME {2} ＝ {3} 点。', CONFIG.turnScoreMax, CONFIG.airScoreMax, CONFIG.timeScoreMax, CONFIG.totalScoreMax) +
+    (CONFIG.airRepeatCounts ? '' : TX('AIR は同じ技を 2 本跳ぶと 2 本目がカウントされない（FIS と同じ）。')) +
+    TX('タイムはコース長から決まるペースタイムとの比で点になる。');
   elStartOv.classList.add('hidden');
   elResultOv.classList.add('hidden');
   elRankOv.classList.add('hidden');
@@ -4499,16 +4759,16 @@ function showStartOverlay(){
   document.getElementById('trickNote').textContent =
     'AIR 1 ' + t1.label + ' (DD ' + t1.dd.toFixed(2) + ')　/　AIR 2 ' +
     t2.label + ' (DD ' + t2.dd.toFixed(2) + ')' +
-    (CONFIG.grabOn ? '　※' + grabNoteOf(CONFIG.selectedAir1, 1) + ' / ' +
+    (CONFIG.grabOn ? TX('　※') + grabNoteOf(CONFIG.selectedAir1, 1) + ' / ' +
                      grabNoteOf(CONFIG.selectedAir2, 2) : '');
   // この構成で狙える上限（§18.5）。難しい技を選ぶ理由が滑る前に分かるようにする
   var mx = currentMaxScore();
   document.getElementById('ovMax').textContent =
-    'この構成の上限 ' + mx.total.toFixed(1) + ' / ' + CONFIG.totalScoreMax;
+    TX('この構成の上限 {0} / {1}', mx.total.toFixed(1), CONFIG.totalScoreMax);
   // 同じ技を選んでいる間は警告を出す（§18.3）。選択そのものは禁止しない
   document.getElementById('repeatWarn').textContent =
     (!CONFIG.airRepeatCounts && CONFIG.selectedAir1 === CONFIG.selectedAir2)
-      ? 'REPEAT — AIR 2 はカウントされません' : '';
+      ? TX('REPEAT — AIR 2 はカウントされません') : '';
   var btns = document.querySelectorAll('.diffbtn');
   for (var i = 0; i < btns.length; i++) {
     btns[i].classList.toggle('on', btns[i].getAttribute('data-diff') === CONFIG.difficulty);
@@ -4577,7 +4837,7 @@ function showResult(){
   document.getElementById('resBase').textContent    = f1(s.base);
   document.getElementById('resPenalty').textContent = s.penalty > 0 ? '−' + f1(s.penalty) : '−0.0';
   document.getElementById('resFalls').textContent   =
-    s.falls + (s.airFalls ? ' ＋ エア ' + s.airFalls + '×' + CONFIG.airFallWeight : '');
+    s.falls + (s.airFalls ? TX(' ＋ エア {0}×{1}', s.airFalls, CONFIG.airFallWeight) : '');
   // TOTAL / AIR / TIME（§18.3〜18.5）。★100 に正規化しない
   var pb = pbLineText(G.pbInfo);
   var elPb = document.getElementById('resPb');
@@ -4628,13 +4888,13 @@ function showResult(){
   }).join('');
   // ★1 本を 1 行に収める。折り返すとリザルトが 2 行ぶん伸びて RETRY が押しにくくなる（§19.1）
   document.getElementById('resAir').innerHTML = s.airs.map(function(a){
-    var land = a.result ? AIR_RESULT[a.result].label.replace(' LANDING', '') : '未通過';
+    var land = a.result ? AIR_RESULT[a.result].label.replace(' LANDING', '') : TX('未通過');
     /* ★v7.0 グラブはこの注記には出さない。上の表に「+G」と上がった DD が出ているので
        情報は足りており、ここに足すと最悪ケース（PERFECT SET ＋ ずれ表示）が
        1 行に収まらなくなる（§19.1。実測で 320〜390px すべて折り返した）。
        ★NO SET を 'NO' と略すと 'NO GRAB' と読めてしまうので 'なし' にした */
     return 'AIR ' + a.index + '　' + land +
-      (a.setResult ? ' / ' + SET_LABEL[a.setResult].replace(' SET', '').replace('NO', 'なし') +
+      (a.setResult ? ' / ' + SET_LABEL[a.setResult].replace(' SET', '').replace('NO', TX('なし')) +
          (a.setDeltaM === null ? '' :
           ' ' + (a.setDeltaM >= 0 ? '+' : '') + a.setDeltaM.toFixed(2) + 'm') : '') +
       /* ★v7.1 係数の掛け算ではなく「着地の Q → 最終の Q」で出す。
@@ -4647,22 +4907,20 @@ function showResult(){
                             : '　' + (a.deltaMs >= 0 ? '+' : '') + a.deltaMs.toFixed(0) + 'ms'));
   }).join('<br>');
   document.getElementById('resRepeat').innerHTML = s.repeated
-    ? '同じ技を 2 本跳んだため、2 本目は AIR SCORE に加算されていません（FIS のリピート規定）' : '';
+    ? TX('同じ技を 2 本跳んだため、2 本目は AIR SCORE に加算されていません（FIS のリピート規定）') : '';
 
   var c = s.counts;
   document.getElementById('resCounts').innerHTML =
     'PERFECT ' + c.perfect + '　GOOD ' + c.good + '　OK ' + c.ok + '<br>' +
     'MISS ' + c.miss + '　MAJOR ' + c.majorMiss + '　WHIFF ' + c.whiff;
   document.getElementById('resExtra').innerHTML =
-    '判定合計 ' + (c.perfect + c.good + c.ok + c.miss + c.majorMiss) + ' / ' + s.mogulCount +
-    '　つなぎ目 ' + s.linkSum.toFixed(1) + ' / ' + (s.mogulCount - 1) +
-    '　平均BALANCE ' + s.avgBalance.toFixed(1);
+    TX('判定合計 {0} / {1}　つなぎ目 {2} / {3}　平均BALANCE {4}', c.perfect + c.good + c.ok + c.miss + c.majorMiss, s.mogulCount,
+      s.linkSum.toFixed(1), s.mogulCount - 1, s.avgBalance.toFixed(1));
   // 配点の内訳と、いま選んでいる技での上限（§18.5）。★どちらもハードコードしない
   var mxNow = currentMaxScore();
   document.getElementById('resFormula').textContent =
-    'TURN ' + CONFIG.turnScoreMax + ' ＋ AIR ' + CONFIG.airScoreMax +
-    ' ＋ TIME ' + CONFIG.timeScoreMax + ' ＝ ' + CONFIG.totalScoreMax +
-    '（この構成の上限は ' + mxNow.total.toFixed(1) + '）';
+    TX('TURN {0} ＋ AIR {1} ＋ TIME {2} ＝ {3}（この構成の上限は {4}）', CONFIG.turnScoreMax, CONFIG.airScoreMax,
+      CONFIG.timeScoreMax, CONFIG.totalScoreMax, mxNow.total.toFixed(1));
   renderResultMode(s);
   replayOnResult();                                   // ★v8.2 記録を閉じ、REPLAY ボタンを出す（§32.11）
   if (CONFIG.autoReplay && replayAvailable()) {        // ★v8.8 ゴールしたら自動でリプレイ（§32.17）。記録はもう残してある（finishRun）
@@ -6429,9 +6687,9 @@ function updateHud(){
   if (air) {
     var za = airOfZone(air.index);
     var st = za ? AIR_STAGE_LABEL[za.stage] : null;
-    elProgL.innerHTML = '▲ AIR ' + air.index + (st ? '　' + st : '（コブなし）');
+    elProgL.innerHTML = st ? '▲ AIR ' + air.index + '　' + st : TX('▲ AIR {0}（コブなし）', air.index);
   } else {
-    elProgL.innerHTML = '残り <b id="progLeftV">' + remain + '</b> コブ';
+    elProgL.innerHTML = TX('残り <b id="progLeftV">{0}</b> コブ', remain);
   }
 
   // エア進入の表示（§17.3 APPROACH）。技と DD を出すだけ。操作ボタンは出さない
@@ -6696,12 +6954,12 @@ function tvBoxUpdate(last){
   var S = REPLAY.realG && REPLAY.realG.score;
   if (REPLAY.slow) {                                    // ★v8.36 スロー中は、どのエアかと技の名前
     var sa = G.airs[REPLAY.slow.k];
-    document.getElementById('tvName').textContent = '第' + (REPLAY.slow.k + 1) + 'エア';
+    document.getElementById('tvName').textContent = TX('第{0}エア', REPLAY.slow.k + 1);
     document.getElementById('tvTime').textContent = (CONFIG.airTricks[sa.trick] || {}).label || '';
     document.getElementById('tvPts').textContent = 'SLOW';
     return;
   }
-  document.getElementById('tvName').textContent = TOUR.applied && tourEv(TOUR.key) ? tourEv(TOUR.key).name : 'FREE RUN';
+  document.getElementById('tvName').textContent = TOUR.applied && tourEv(TOUR.key) ? TX(tourEv(TOUR.key).name) : 'FREE RUN';
   document.getElementById('tvTime').textContent = last && S ? S.time.toFixed(2) : (Math.floor(G.runTime * 10) / 10).toFixed(1);
   document.getElementById('tvPts').textContent = last && S ? 'TIME ' + S.timeScore.toFixed(1) : '';
 }
@@ -6798,7 +7056,7 @@ var FV = {
   bumpSx: 1.0, bumpSz: 1.2
 };
 var FV_VIEWS = ['normal', 'frontA', 'frontB'];
-var FV_LABEL = { normal: 'いつもの', frontA: 'テレビ', frontB: 'ジャッジ' };   // 案A＝テレビ中継、案B＝ジャッジ目線（城さん 2026-09-27）
+var FV_LABEL = { get normal(){ return TX('いつもの'); }, get frontA(){ return TX('テレビ'); }, get frontB(){ return TX('ジャッジ'); } };   // 案A＝テレビ中継、案B＝ジャッジ目線（城さん 2026-09-27）
 
 /* コブの置き方とターン（前からの視点だけ。城さん 2026-09-27：3 レーン分・右と左のコブでターンが合うように）
    ・ターンごとに「足が右にあるときは右のコブ、左にあるときは左のコブ」に乗って吸収する形にする
@@ -8242,7 +8500,7 @@ function renderFront(){
 }
 function replaySetView(v){
   REPLAY.view = v;
-  document.getElementById('btnReplayView').textContent = '視点：' + FV_LABEL[v];
+  document.getElementById('btnReplayView').textContent = TX('視点：{0}', FV_LABEL[v]);
 }
 document.getElementById('btnReplayView').addEventListener('click', function(){
   var i = FV_VIEWS.indexOf(REPLAY.view);
@@ -8365,21 +8623,21 @@ function sponsorSlotHtml(s){
   // img が入っていれば実ロゴ、無ければ空き枠。判定はここ一箇所だけ
   if (s && s.img) {
     var inner = '<img src="' + spEsc(s.img) +
-                '" alt="' + spEsc(s.alt || s.name || '') + '">';
+                '" alt="' + spEsc(TX(s.alt || s.name || '')) + '">';
     var url = spSafeUrl(s && s.url);
     if (url) {
       // ★別タブで開く。同じタブだと遊んでいる途中のランから離脱させてしまう。
       // ★rel="noopener noreferrer" は必須（開いた先から window.opener を触らせない）
       return '<a class="spSlot filled spLink" data-key="' + spEsc(s.key || 'logo') + '" href="' + spEsc(url) +
              '" target="_blank" rel="noopener noreferrer"' +
-             ' aria-label="' + spEsc((s.name || '') + ' のホームページを開く') + '">' +
+             ' aria-label="' + spEsc(TX('{0} のホームページを開く', TX(s.name || ''))) + '">' +
              inner + '</a>';
     }
     return '<div class="spSlot filled">' + inner + '</div>';
   }
   return '<div class="spSlot empty">' +
          '<div class="spK">' + spEsc(CONFIG.sponsorWanted) + '</div>' +
-         '<div class="spV">' + spEsc(CONFIG.sponsorNote)   + '</div></div>';
+         '<div class="spV">' + spEsc(TX(CONFIG.sponsorNote))   + '</div></div>';
 }
 function renderSponsors(){
   var bands = document.querySelectorAll('.spBand');
@@ -8402,6 +8660,51 @@ function renderSponsors(){
 }
 
 window.renderSponsors = renderSponsors;
+
+/* ★v8.49 言語ボタン（ツアー画面とフリープレイの右上）と、選ぶ小窓 */
+function langPopClose(){
+  document.getElementById('langPop').classList.add('hidden');
+  document.getElementById('langBg').classList.add('hidden');
+}
+function langBtns(){
+  var n = LANGS.filter(function(l){ return l[0] === LANG; })[0][1], b = document.querySelectorAll('.langBtn span');
+  for (var i = 0; i < b.length; i++) { b[i].textContent = n; b[i].parentNode.setAttribute('aria-label', 'Language: ' + n); }
+}
+function setLang(v){
+  LANG = v;
+  langIdx();
+  try { window.localStorage.setItem(LANG_KEY, v); } catch (e) { /* 保存できなくても、この場では変わる */ }
+  try {                                    // ?lang= で開いたときは、選び直した言語に合わせる（読み込み直しても戻らないように）
+    var u = new URL(location.href);
+    if (u.searchParams.has('lang')) { u.searchParams.set('lang', v); history.replaceState(null, '', u.href); }
+  } catch (e) { /* 無視 */ }
+  i18nStatic();
+  langBtns();
+  renderSponsors();
+  replaySetView(REPLAY.view);              // リプレイの視点ボタンの文字
+  if (!elTourOv.classList.contains('hidden')) renderTour(tourLoad());
+  else if (!elStartOv.classList.contains('hidden')) showStartOverlay();
+}
+(function(){
+  var pop = document.getElementById('langPop'), b = document.querySelectorAll('.langBtn');
+  for (var i = 0; i < b.length; i++) b[i].addEventListener('click', function(){
+    grabPopClose();
+    pop.innerHTML = LANGS.map(function(l){
+      return '<button type="button" lang="' + l[0] + '" data-l="' + l[0] + '"' + (l[0] === LANG ? ' class="on" aria-pressed="true"' : '') + '>' + l[1] + '</button>';
+    }).join('');
+    pop.classList.remove('hidden');
+    document.getElementById('langBg').classList.remove('hidden');
+  });
+  pop.addEventListener('click', function(e){
+    var t = e.target.closest('button');
+    if (!t) return;
+    langPopClose();
+    setLang(t.getAttribute('data-l'));
+    for (var i = 0; i < b.length; i++) if (b[i].offsetParent) b[i].focus();   // キーボードの人が元の場所に戻れるように
+  });
+  document.getElementById('langBg').addEventListener('click', langPopClose);
+  langBtns();
+})();
 
 resize();
 renderSponsors();
