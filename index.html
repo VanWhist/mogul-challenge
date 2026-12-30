@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MOGUL CHALLENGE v8.47.1 -->
+<!-- MOGUL CHALLENGE v8.47.2 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -782,7 +782,7 @@
 
       <button class="bigbtn" id="btnHelpClose" type="button">CLOSE</button>
       <div class="resNote" style="text-align:center">スタート画面の HELP でいつでも読めます</div>
-      <div class="resNote" style="text-align:center">どのくらい遊ばれているかを知るため、<br>開いたことと滑り終えたことを、どこから来たか、<br>画面の大きさの区分、大会や難易度と一緒に、<br>MIC の記録（Google の仕組み）へ送ります。<br>名前や、個人を見分ける番号は送りません。</div>
+      <div class="resNote" style="text-align:center">どのくらい遊ばれているかを知るため、<br>開いたこと、滑り終えたこと、ロゴを押したことを、<br>どこから来たか、画面の大きさの区分、<br>大会や難易度、押した画面と一緒に、<br>MIC の記録（Google の仕組み）へ送ります。<br>名前や、個人を見分ける番号は送りません。</div>
     </div>
   </div>
 
@@ -1441,6 +1441,7 @@ var CONFIG = {
      ★実在企業のロゴ。掲載をやめるときはこの配列から外す */
   sponsors: [
     { name: '運動器ケア しまだ病院',
+      key:  'shimada',               // ★v8.47.2 押された回数を数えるときの名前（英数字。§19.10）
       label: 'Special Thanks',
       alt:  '運動器ケア しまだ病院 SHIMADA HOSPITAL',
       url:  'https://www.heartful-health.or.jp/shimadahp/',
@@ -2657,7 +2658,7 @@ window.addEventListener('keyup', function(e){
 
 stage.addEventListener('pointerdown', function(e){
   soundUnlock();                                         // iOS は利用者が触るまで音を出せない
-  if (e.target.closest('button')) return;                // HUD ボタンは対象外
+  if (e.target.closest('a, button')) return;                // HUD ボタンは対象外。ロゴのリンクも（★v8.47.2 iPhone で開かなかった）
   // ★v8.17 リプレイ中は滑りの入力がない。ここで preventDefault すると、iPhone（WebKit）で click が来ず、タップでスキップできない版がある
   if (REPLAY.active) return;
   e.preventDefault();
@@ -8369,7 +8370,7 @@ function sponsorSlotHtml(s){
     if (url) {
       // ★別タブで開く。同じタブだと遊んでいる途中のランから離脱させてしまう。
       // ★rel="noopener noreferrer" は必須（開いた先から window.opener を触らせない）
-      return '<a class="spSlot filled spLink" href="' + spEsc(url) +
+      return '<a class="spSlot filled spLink" data-key="' + spEsc(s.key || 'logo') + '" href="' + spEsc(url) +
              '" target="_blank" rel="noopener noreferrer"' +
              ' aria-label="' + spEsc((s.name || '') + ' のホームページを開く') + '">' +
              inner + '</a>';
@@ -8478,8 +8479,8 @@ if (!debugMode) {
 
 /* =========================================================================
    §19.10 遊ばれた回数を数える（★v8.47.1）
-   MIC のサイトの計測と同じ受け口へ、「開いた」「練習の続きを滑り終えた」「1 本滑り終えた」だけを送る。
-   ★名前・個人を見分ける番号・Cookie・点数は送らない。どれも同じタブで 30 分に 1 回まで（保存が使えない端末では、開き直すたびに数える）。
+   MIC のサイトの計測と同じ受け口へ、「開いた」「練習の続きを滑り終えた」「1 本滑り終えた」「ロゴを押した」だけを送る。
+   ★名前・個人を見分ける番号・Cookie・点数は送らない。ロゴのほかは、同じタブで 30 分に 1 回まで（保存が使えない端末では、開き直すたびに数える）。
    ★a=ev だけを送る（a=hit や n を送ると、サイトのアクセス数に混ざる）。名前を cta_ で始めないこと。
    ★失敗しても何もしない。待たない。ゲームには影響させない。公開ページ以外（手元・試作）では送らない。
    ========================================================================= */
@@ -8524,9 +8525,22 @@ var COUNT = (function(){
     save(at, done);
     send(bit === 1 ? 'game_tutorial' : 'game_finish', detail);
   }
-  return { open: open, finish: finish };
+  /* ★v8.47.2 ロゴが押された回数。押すたびに数える（続けて 2 度押したときは 1 回）。詳細は「ロゴの key」_「画面」 */
+  var logoAt = {};
+  function logo(e){
+    try {
+      var a = on && !e.defaultPrevented && e.target.closest && e.target.closest('a.spLink');
+      if (!a) return;
+      var d = a.getAttribute('data-key') + '_' + ({ spTitle: 'title', spTour: 'tour', spResult: 'result' }[a.closest('.spBand').id] || 'other');
+      if (Date.now() - (logoAt[d] || 0) < 1000) return;
+      logoAt[d] = Date.now();
+      send('game_logo', d);
+    } catch (err) { /* 数えられなくても、リンクはそのまま開く */ }
+  }
+  return { open: open, finish: finish, logo: logo };
 })();
 COUNT.open();
+document.addEventListener('click', COUNT.logo);      // リンクを開く動きは止めない・待たせない
 
 applyDifficultyTuning(CONFIG.difficulty);        // ★v6.7 起動時の難易度を反映
 resetGame();
