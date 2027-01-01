@@ -272,6 +272,16 @@
   #tutSide.on{display:block;}
   #tutSide.left{left:0;}  #tutSide.right{right:0;}
   #tutSide.both{left:0;width:100%;}
+  /* ★v8.49.2 ここを押す、の印 */
+  #tutMark{display:none;position:absolute;left:0;right:0;top:66%;z-index:5;pointer-events:none;}
+  #tutSide.on + #tutMark{display:block;}
+  #tutMark i{position:absolute;left:22%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;border:3px solid #fff;box-sizing:border-box;
+    background:#1667c8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M9 11.2V4.5a2 2 0 0 1 4 0V10l5 1.1a2 2 0 0 1 1.6 2.2l-.7 5.2A3 3 0 0 1 16 21h-5a3 3 0 0 1-2.2-1l-4.5-5 .8-.8a1.4 1.4 0 0 1 1.5-.3L9 15z'/%3E%3C/svg%3E") center/42px no-repeat;
+    box-shadow:0 2px 10px rgba(8,20,34,.35);animation:tutTapMark 1.05s ease-in-out infinite;}
+  #tutMark i + i{left:78%;}
+  #tutSide.left + #tutMark i + i,#tutSide.right + #tutMark i:first-child{display:none;}
+  @media (max-height:640px){#tutMark i{width:56px;height:56px;margin:-28px 0 0 -28px;background-size:32px;}}   /* 小さい画面で点線に重ねない */
+  @keyframes tutTapMark{0%,100%{transform:scale(1);}50%{transform:scale(.84);}}
   @keyframes tutPulse{0%,100%{opacity:.35;}50%{opacity:1;}}
   #tutBar{position:absolute;left:12px;right:12px;top:27%;z-index:6;pointer-events:none;
     background:rgba(8,20,34,.93);border:1px solid rgba(143,180,212,.35);border-radius:12px;
@@ -783,6 +793,7 @@
   <div id="grabPop" class="hidden"></div>
 
   <div id="tutSide"></div>
+  <div id="tutMark" aria-hidden="true"><i></i><i></i></div>
   <div id="tutBar">
     <div id="tutStep"></div>
     <div id="tutMsg"></div>
@@ -844,7 +855,7 @@
 
       <button class="bigbtn" id="btnHelpClose" type="button">CLOSE</button>
       <div class="resNote" style="text-align:center">スタート画面の HELP でいつでも読めます</div>
-      <div class="resNote" style="text-align:center">どのくらい遊ばれているかを知るため、<br>開いたこと、滑り終えたこと、ロゴを押したこと、<br>最初の練習でどこまで進んだか・どこでやめたか、<br>この端末で遊ぶのが何日目か（その月で初めてか）を、<br>どこから来たか、画面の大きさの区分、<br>大会や難易度、押した画面と一緒に、<br>MIC の記録（Google の仕組み）へ送ります。<br>名前や、個人を見分ける番号は送りません。</div>
+      <div class="resNote" style="text-align:center">どのくらい遊ばれているかを知るため、<br>開いたこと、滑り終えたこと、ロゴを押したこと、<br>最初の練習でどこまで進んだか・どこでやめたか、<br>この端末で遊ぶのが何日目か（その月で初めてか）を、<br>どこから来たか、画面の大きさの区分、端末の言葉、<br>大会や難易度、押した画面と一緒に、<br>MIC の記録（Google の仕組み）へ送ります。<br>名前や、個人を見分ける番号は送りません。</div>
       <div class="resNote" id="helpRank" style="text-align:center" hidden>「順位にのせる」を使ったときは別に、<br>ニックネームと滑りの内容、この端末の目印（乱数）を、<br>ランキングの置き場（Cloudflare の仕組み）へ送ります。<br>そのあと順位を見るときは目印とニックネームを、<br>消すときは目印を送ります。<br>「結果を共有」の画像には、ニックネームと順位、点が入ります。<br>共有したあとの画像は、ここからは消せません。</div>
     </div>
   </div>
@@ -1109,7 +1120,7 @@ var I18N = { langs:["en", "fr", "fi", "ko", "sv", "de", "it", "zh"],
     "緑のボタン（SPREAD / BACK SCR / IRON X）は<em>回らない技</em>。 着地を合わせやすいかわりに DD が低い。青のボタンは回る技で DD が高い。":["The green buttons (SPREAD / BACK SCR / IRON X) are <em>tricks without rotation</em>. Their landings are easier to time but have a lower DD. The blue buttons are rotating tricks with a higher DD.","Les boutons verts (SPREAD / BACK SCR / IRON X) sont des <em>figures sans rotation</em>. La réception est plus facile à caler, mais le DD est plus bas. Les boutons bleus sont des figures avec rotation, au DD plus élevé.","Vihreät painikkeet (SPREAD / BACK SCR / IRON X) ovat <em>temppuja ilman kiertoa</em>. Alastulo on helpompi ajoittaa, mutta DD on matalampi. Siniset ovat kiertäviä temppuja, joiden DD on korkeampi.","초록색 버튼(SPREAD / BACK SCR / IRON X)은 <em>회전하지 않는 기술</em>입니다. 착지를 맞추기 쉬운 대신 DD가 낮습니다. 파란색 버튼은 회전하는 기술로 DD가 높습니다.","De gröna knapparna (SPREAD / BACK SCR / IRON X) är <em>trick utan rotation</em>. Landningen är lättare att tajma, men DD är lägre. De blå är trick med rotation och har högre DD.","Die grünen Knöpfe (SPREAD / BACK SCR / IRON X) sind <em>Tricks ohne Drehung</em>. Die Landung lässt sich leichter timen, dafür ist der DD niedriger. Die blauen sind Tricks mit Drehung und höherem DD.","I pulsanti verdi (SPREAD / BACK SCR / IRON X) sono <em>trick senza rotazione</em>. L’atterraggio è più facile da azzeccare, ma il DD è più basso. Quelli blu sono trick con rotazione e DD più alto.","绿色按钮（SPREAD / BACK SCR / IRON X）是<em>不旋转的动作</em>，落地时机容易把握，但 DD 较低。蓝色按钮是旋转动作，DD 较高。"],
     "ターンを外すと BALANCE が減り、尽きると転ぶ。転ぶと立て直すまで数ターンかかる。":["Missing turns lowers your BALANCE, and you fall when it runs out. After a fall it takes a few turns to recover.","Rater des virages fait baisser BALANCE ; à zéro, vous tombez. Après une chute, il faut quelques virages pour se remettre.","Epäonnistuneet käännökset laskevat BALANCE-mittaria, ja kun se tyhjenee, kaadut. Kaatumisen jälkeen toipuminen vie muutaman käännöksen.","턴을 놓치면 BALANCE가 줄고, 바닥나면 넘어집니다. 넘어지면 다시 자세를 잡는 데 몇 턴이 걸립니다.","Missade svängar sänker BALANCE, och när den tar slut ramlar du. Efter ett fall tar det några svängar att komma igen.","Verpasste Schwünge senken BALANCE. Ist sie aufgebraucht, stürzt du. Danach brauchst du ein paar Schwünge, um dich zu fangen.","Se sbagli le curve, BALANCE cala; quando finisce, cadi. Dopo una caduta servono alcune curve per riprendersi.","回转失误会降低 BALANCE，耗尽就会摔倒。摔倒后需要几个回转才能恢复。"],
     "スタート画面の HELP でいつでも読めます":["You can read this any time from HELP on the start screen.","À relire à tout moment via HELP sur l’écran d’accueil.","Voit lukea tämän milloin vain aloitusnäytön HELP-kohdasta.","시작 화면의 HELP에서 언제든지 읽을 수 있습니다","Du kan läsa detta när som helst via HELP på startskärmen.","Jederzeit über HELP auf dem Startbildschirm nachzulesen.","Puoi rileggerlo quando vuoi da HELP nella schermata iniziale.","可随时在开始画面的 HELP 中查看"],
-    "どのくらい遊ばれているかを知るため、<br>開いたこと、滑り終えたこと、ロゴを押したこと、<br>最初の練習でどこまで進んだか・どこでやめたか、<br>この端末で遊ぶのが何日目か（その月で初めてか）を、<br>どこから来たか、画面の大きさの区分、<br>大会や難易度、押した画面と一緒に、<br>MIC の記録（Google の仕組み）へ送ります。<br>名前や、個人を見分ける番号は送りません。":["To see how much the game is played,<br>we send a record to MIC’s log (hosted on Google) when you open the game, finish a run, tap a logo,<br>or move through or leave your first practice, along with which day of play it is on this device<br>(and whether it is your first time this month), the site or link you came from, your screen size category,<br>the event or difficulty, and the screen you tapped on.<br>We do not send your name or any ID that identifies you.","Pour savoir combien le jeu est utilisé,<br>nous envoyons au journal de MIC (hébergé chez Google) l’ouverture du jeu, la fin d’une descente, les clics sur un logo,<br>jusqu’où vous êtes allé et où vous avez arrêté dans le premier entraînement, et le nombre de jours de jeu<br>sur cet appareil (et si c’est la première fois ce mois-ci),<br>avec le site ou le lien d’origine, la catégorie de taille d’écran,<br>l’épreuve ou la difficulté et l’écran concerné.<br>Nous n’envoyons ni votre nom ni identifiant personnel.","Jotta tiedämme, kuinka paljon peliä pelataan,<br>lähetämme MIC:n lokiin (Googlen palvelussa) tiedon pelin avaamisesta, laskun päättymisestä, logon napauttamisesta,<br>siitä, kuinka pitkälle pääsit ja mihin lopetit ensimmäisessä harjoituksessa, ja siitä, monesko pelipäivä<br>tällä laitteella on (ja pelaatko ensimmäistä kertaa tässä kuussa),<br>sekä tiedon siitä, miltä sivulta tai linkistä tulit, näytön kokoluokasta,<br>kisasta tai vaikeustasosta ja näytöstä, jolla napautit.<br>Nimeäsi tai sinut yksilöivää tunnusta ei lähetetä.","게임이 얼마나 플레이되는지 알기 위해<br>게임 열기, 활주 완료, 로고 탭, 첫 연습에서 어디까지 진행하고 어디서 그만뒀는지,<br>이 기기에서 플레이한 지 며칠째인지(이번 달에 처음인지)를<br>어느 사이트나 링크에서 왔는지, 화면 크기 구분,<br>대회나 난이도, 누른 화면과 함께<br>MIC의 기록(Google 시스템)으로 보냅니다.<br>이름이나 개인을 식별하는 번호는 보내지 않습니다.","För att se hur mycket spelet används<br>skickar vi till MIC:s logg (hos Google) när du öppnar spelet, avslutar ett åk eller trycker på en logotyp,<br>hur långt du kom och var du slutade i den första träningen och vilken speldag i ordningen det är<br>på den här enheten (och om det är första gången den här månaden),<br>tillsammans med vilken sida eller länk du kom från, skärmens storleksklass,<br>tävling eller svårighetsgrad och vilken skärm du tryckte på.<br>Vi skickar inte ditt namn eller något id som identifierar dig.","Um zu sehen, wie viel gespielt wird,<br>senden wir an das Protokoll von MIC (bei Google) das Öffnen des Spiels, das Ende eines Laufs, das Tippen auf ein Logo,<br>wie weit du in der ersten Übung gekommen bist und wo du aufgehört hast, und der wievielte Spieltag es<br>auf diesem Gerät ist (und ob es das erste Mal in diesem Monat ist),<br>zusammen mit deiner Herkunftsseite, der Größenklasse des Bildschirms,<br>dem Wettkampf oder der Schwierigkeit und dem Bildschirm, auf dem du getippt hast.<br>Deinen Namen oder eine Kennung, die dich identifiziert, senden wir nicht.","Per sapere quanto si gioca,<br>inviamo al registro di MIC (su Google) l’apertura del gioco, la fine di una discesa, i tocchi su un logo,<br>fin dove sei arrivato e dove hai smesso nel primo allenamento, e quanti giorni hai giocato<br>su questo dispositivo (e se è la prima volta questo mese),<br>insieme al sito o link di provenienza, alla categoria di dimensione dello schermo,<br>alla gara o difficoltà e alla schermata toccata.<br>Non inviamo il tuo nome né identificativi personali.","为了解游戏的使用情况，<br>我们会把打开游戏、完成滑行、点击 Logo、首次练习进行到哪一步、在哪里停止，以及这是在本设备上玩的第几天（是否为本月第一次），<br>连同来源网站或链接、屏幕尺寸类别、<br>比赛或难度、点击时所在的画面，<br>发送到 MIC 的记录（Google 的系统）。<br>不会发送姓名或可识别个人的编号。"],
+    "どのくらい遊ばれているかを知るため、<br>開いたこと、滑り終えたこと、ロゴを押したこと、<br>最初の練習でどこまで進んだか・どこでやめたか、<br>この端末で遊ぶのが何日目か（その月で初めてか）を、<br>どこから来たか、画面の大きさの区分、端末の言葉、<br>大会や難易度、押した画面と一緒に、<br>MIC の記録（Google の仕組み）へ送ります。<br>名前や、個人を見分ける番号は送りません。":["To see how much the game is played,<br>we send a record to MIC’s log (hosted on Google) when you open the game, finish a run, tap a logo,<br>or move through or leave your first practice, along with which day of play it is on this device<br>(and whether it is your first time this month), the site or link you came from, your screen size category, your device language,<br>the event or difficulty, and the screen you tapped on.<br>We do not send your name or any ID that identifies you.","Pour savoir combien le jeu est utilisé,<br>nous envoyons au journal de MIC (hébergé chez Google) l’ouverture du jeu, la fin d’une descente, les clics sur un logo,<br>jusqu’où vous êtes allé et où vous avez arrêté dans le premier entraînement, et le nombre de jours de jeu<br>sur cet appareil (et si c’est la première fois ce mois-ci),<br>avec le site ou le lien d’origine, la catégorie de taille d’écran, la langue de l’appareil,<br>l’épreuve ou la difficulté et l’écran concerné.<br>Nous n’envoyons ni votre nom ni identifiant personnel.","Jotta tiedämme, kuinka paljon peliä pelataan,<br>lähetämme MIC:n lokiin (Googlen palvelussa) tiedon pelin avaamisesta, laskun päättymisestä, logon napauttamisesta,<br>siitä, kuinka pitkälle pääsit ja mihin lopetit ensimmäisessä harjoituksessa, ja siitä, monesko pelipäivä<br>tällä laitteella on (ja pelaatko ensimmäistä kertaa tässä kuussa),<br>sekä tiedon siitä, miltä sivulta tai linkistä tulit, näytön kokoluokasta, laitteen kielestä,<br>kisasta tai vaikeustasosta ja näytöstä, jolla napautit.<br>Nimeäsi tai sinut yksilöivää tunnusta ei lähetetä.","게임이 얼마나 플레이되는지 알기 위해<br>게임 열기, 활주 완료, 로고 탭, 첫 연습에서 어디까지 진행하고 어디서 그만뒀는지,<br>이 기기에서 플레이한 지 며칠째인지(이번 달에 처음인지)를<br>어느 사이트나 링크에서 왔는지, 화면 크기 구분, 기기 언어,<br>대회나 난이도, 누른 화면과 함께<br>MIC의 기록(Google 시스템)으로 보냅니다.<br>이름이나 개인을 식별하는 번호는 보내지 않습니다.","För att se hur mycket spelet används<br>skickar vi till MIC:s logg (hos Google) när du öppnar spelet, avslutar ett åk eller trycker på en logotyp,<br>hur långt du kom och var du slutade i den första träningen och vilken speldag i ordningen det är<br>på den här enheten (och om det är första gången den här månaden),<br>tillsammans med vilken sida eller länk du kom från, skärmens storleksklass, enhetens språk,<br>tävling eller svårighetsgrad och vilken skärm du tryckte på.<br>Vi skickar inte ditt namn eller något id som identifierar dig.","Um zu sehen, wie viel gespielt wird,<br>senden wir an das Protokoll von MIC (bei Google) das Öffnen des Spiels, das Ende eines Laufs, das Tippen auf ein Logo,<br>wie weit du in der ersten Übung gekommen bist und wo du aufgehört hast, und der wievielte Spieltag es<br>auf diesem Gerät ist (und ob es das erste Mal in diesem Monat ist),<br>zusammen mit deiner Herkunftsseite, der Größenklasse des Bildschirms, der Sprache deines Geräts,<br>dem Wettkampf oder der Schwierigkeit und dem Bildschirm, auf dem du getippt hast.<br>Deinen Namen oder eine Kennung, die dich identifiziert, senden wir nicht.","Per sapere quanto si gioca,<br>inviamo al registro di MIC (su Google) l’apertura del gioco, la fine di una discesa, i tocchi su un logo,<br>fin dove sei arrivato e dove hai smesso nel primo allenamento, e quanti giorni hai giocato<br>su questo dispositivo (e se è la prima volta questo mese),<br>insieme al sito o link di provenienza, alla categoria di dimensione dello schermo, alla lingua del dispositivo,<br>alla gara o difficoltà e alla schermata toccata.<br>Non inviamo il tuo nome né identificativi personali.","为了解游戏的使用情况，<br>我们会把打开游戏、完成滑行、点击 Logo、首次练习进行到哪一步、在哪里停止，以及这是在本设备上玩的第几天（是否为本月第一次），<br>连同来源网站或链接、屏幕尺寸类别、设备语言、<br>比赛或难度、点击时所在的画面，<br>发送到 MIC 的记录（Google 的系统）。<br>不会发送姓名或可识别个人的编号。"],
     "自己ベスト":["PERSONAL BESTS","RECORDS PERSONNELS","OMA ENNÄTYS","개인 최고 기록","PERSONBÄSTA","BESTLEISTUNG","RECORD PERSONALI","个人最佳"],
     "直近のラン":["RECENT RUNS","DERNIÈRES DESCENTES","VIIMEISIMMÄT LASKUT","최근 활주","SENASTE ÅKEN","LETZTE LÄUFE","ULTIME DISCESE","最近滑行"],
     "配点":["out of","sur","max","배점","max","max.","su","满分"],
@@ -1198,7 +1209,8 @@ var I18N = { langs:["en", "fr", "fi", "ko", "sv", "de", "it", "zh"],
     "TURN {0} ＋ AIR {1} ＋ TIME {2} ＝ {3}（この構成の上限は {4}）":["TURNS {0} + AIR {1} + TIME {2} = {3} (max with these tricks: {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (max. avec ces figures : {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (maksimi näillä tempuilla: {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (이 구성의 최대 점수는 {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (max med dessa trick: {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (Maximum mit diesen Tricks: {4})","TURNS {0} + AIR {1} + TIME {2} = {3} (massimo con questi trick: {4})","TURNS {0} + AIR {1} + TIME {2} = {3}（此组合的上限为 {4}）"],
     "第{0}エア":["AIR {0}","AIR {0}","AIR {0}","AIR {0}","AIR {0}","AIR {0}","AIR {0}","AIR {0}"],
     "ターン {0} / 2":["TURN {0} / 2","VIRAGE {0} / 2","KÄÄNNÖS {0} / 2","턴 {0} / 2","SVÄNG {0} / 2","SCHWUNG {0} / 2","CURVA {0} / 2","回转 {0} / 2"],
-    "コブが近づいてきます。<em>判定ライン（点線）に重なった瞬間</em>で止めます。":["A mogul is coming. We’ll pause <em>the moment it meets the judge line (dotted)</em>.","Une bosse approche. On s’arrête <em>au moment où elle atteint la ligne de timing (pointillés)</em>.","Kumpare lähestyy. Pysäytämme <em>juuri kun se osuu ajoitusviivaan (katkoviiva)</em>.","모굴이 다가옵니다. <em>판정선(점선)에 겹치는 순간</em> 멈춥니다.","En puckel närmar sig. Vi pausar <em>precis när den når timinglinjen (prickad)</em>.","Ein Buckel kommt näher. Wir halten an, <em>genau wenn er die Wertungslinie (gepunktet) erreicht</em>.","Si avvicina una gobba. Ci fermiamo <em>quando raggiunge la linea del timing (tratteggiata)</em>.","雪包正在靠近。<em>与判定线（虚线）重合的瞬间</em>会暂停。"],
+    "コブが<em>点線に重なったらタップ</em>。<br>最初は止まって待ちます。":["Tap when a mogul <em>meets the dotted line</em>. We’ll pause and wait for your first one.","Touchez quand une bosse <em>atteint la ligne pointillée</em>. Pour la première, on s’arrête et on vous attend.","Napauta, kun kumpare <em>osuu katkoviivaan</em>. Ensimmäisellä kerralla peli pysähtyy odottamaan.","모굴이 <em>점선에 겹치면 탭</em>하세요. 처음에는 멈춰서 기다립니다.","Tryck när en puckel <em>når den prickade linjen</em>. Första gången pausar vi och väntar.","Tippe, wenn ein Buckel <em>die gepunktete Linie erreicht</em>. Beim ersten Mal halten wir an und warten.","Tocca quando una gobba <em>raggiunge la linea tratteggiata</em>. Per la prima ci fermiamo ad aspettarti.","雪包<em>与虚线重合时点击</em>。第一次会停下来等你。"],
+    "練習は 1 分ほどです。":["Practice takes about 1 minute.","L’entraînement dure environ 1 minute.","Harjoitus kestää noin minuutin.","연습은 1분 정도입니다.","Träningen tar ungefär 1 minut.","Die Übung dauert etwa 1 Minute.","L’allenamento dura circa 1 minuto.","练习大约 1 分钟。"],
     "もう一度。ターンは<em>左右交互</em>です。":["Once more. Turns <em>alternate left and right</em>.","Encore une fois. Les virages <em>alternent à gauche et à droite</em>.","Vielä kerran. Käänny <em>vuoroin vasemmalle ja oikealle</em>.","한 번 더. 턴은 <em>좌우 교대로</em> 합니다.","En gång till. Svängarna går <em>växelvis vänster och höger</em>.","Noch einmal. Fahre die Schwünge <em>abwechselnd links und rechts</em>.","Ancora una volta. Le curve <em>si alternano a sinistra e a destra</em>.","再来一次。回转要<em>左右交替</em>。"],
     "ゆっくり滑る":["SLOW SKIING","AU RALENTI","HIDAS LASKU","천천히 활주","LÅNGSAM ÅKNING","LANGSAME FAHRT","DISCESA LENTA","慢速滑行"],
     "このリズムで、<em>左右交互にタップ</em>。":["Keep this rhythm and <em>tap left and right in turn</em>.","Gardez ce rythme et <em>touchez à gauche et à droite en alternance</em>.","Pidä tämä rytmi ja <em>napauta vuorotellen vasenta ja oikeaa</em>.","이 리듬으로 <em>좌우를 번갈아 탭</em>하세요.","Håll rytmen och <em>tryck växelvis vänster och höger</em>.","Halte den Rhythmus und <em>tippe abwechselnd links und rechts</em>.","Tieni questo ritmo e <em>tocca alternando sinistra e destra</em>.","保持这个节奏，<em>左右交替点击</em>。"],
@@ -1355,6 +1367,8 @@ var CONFIG = {
   tutAir2:          'spread',
   tutSlowTurns:        3,   // ゆっくりで滑るコブの本数（★上部区間 7 本に収める。2+3+2=7）
   tutNormalTurns:      2,   // 通常速度で滑るコブの本数（同上）
+  tutMidCutM:         77,   // ★練習だけ、2つのエアの間をこの長さ（m）だけ短くする（コブ 42 本 → 20 本）
+  tutLeadSec:        2.0,   // ★v8.49.2 始めてから最初のコブが線に重なるまでの秒数（前は約 5.5 秒）
   tutHoldTime:       1.5,   // 成功メッセージを見せる秒数
 
   // --- 見た目（§20 / STEP 8）。色はここだけで決める ---
@@ -4589,8 +4603,10 @@ function tutFirstTarget(){
 var TUT_SAVED = null, TUT_STARTING = false;
 var TUT_STOP_STAGES = ['turnStop1', 'turnStop2', 'airSet', 'airGrab', 'airLand'];   // ★v8.17 止めて教える段階
 function tutApplySettings(){
-  if (!TUT_SAVED) TUT_SAVED = { diff: CONFIG.difficulty, a1: CONFIG.selectedAir1, a2: CONFIG.selectedAir2, courseM: CONFIG.courseLengthM, gaps: CONFIG.courseGapsM };
-  CONFIG.courseLengthM = FREE_COURSE_M;     // ★v8.17 チュートリアルはコブの本数を前提にしている。大会のコース長（220m など）では足りない
+  if (!TUT_SAVED) TUT_SAVED = { diff: CONFIG.difficulty, a1: CONFIG.selectedAir1, a2: CONFIG.selectedAir2, courseM: CONFIG.courseLengthM, gaps: CONFIG.courseGapsM, p1: CONFIG.air1PctOfCL, p2: CONFIG.air2PctOfCL };
+  CONFIG.courseLengthM = FREE_COURSE_M - CONFIG.tutMidCutM;
+  CONFIG.air1PctOfCL = TUT_SAVED.p1 * FREE_COURSE_M / CONFIG.courseLengthM;     // エアの前後の長さ（m）は元のまま
+  CONFIG.air2PctOfCL = TUT_SAVED.p2 * FREE_COURSE_M / CONFIG.courseLengthM;
   CONFIG.courseGapsM = null;
   CONFIG.difficulty = CONFIG.tutDifficulty;
   applyDifficultyTuning(CONFIG.tutDifficulty);
@@ -4605,6 +4621,7 @@ function tutRestoreSettings(){
   CONFIG.selectedAir2 = TUT_SAVED.a2;
   if (TUT_SAVED.courseM) CONFIG.courseLengthM = TUT_SAVED.courseM;   // ★v8.17
   CONFIG.courseGapsM = TUT_SAVED.gaps;
+  CONFIG.air1PctOfCL = TUT_SAVED.p1; CONFIG.air2PctOfCL = TUT_SAVED.p2;
   TUT_SAVED = null;
 }
 
@@ -4619,6 +4636,9 @@ function startTutorial(){
   G.tut = { i: -1, wait: false, hold: 0, scale: 1, target: null, air: null, base: 0 };
   elTutSkip.classList.add('on');
   tutEnter(0);
+  // ★v8.49.2 最初のコブの近くから始める。飛ばした分は計測タイムと BALANCE の平均に足す（点を変えないため）
+  var T = G.tut, v = scrollPxPerSec(), skip = T.target ? T.target.d - v * T.scale * CONFIG.tutLeadSec : 0;
+  if (skip > 0) { tutJumpTo(skip); G.runTime += skip / v; G.balanceTime += skip / v; G.balanceSum += G.balance * skip / v; }
 }
 window.startTutorial = startTutorial;
 
@@ -4634,9 +4654,9 @@ function tutEnter(i){
     T.target = tutFirstTarget();
     tutShow(TX('ターン {0} / 2', i + 1),
             name === 'turnStop1'
-              ? TX('コブが近づいてきます。<em>判定ライン（点線）に重なった瞬間</em>で止めます。')
+              ? TX('コブが<em>点線に重なったらタップ</em>。<br>最初は止まって待ちます。')
               : TX('もう一度。ターンは<em>左右交互</em>です。'),
-            '', '', null);
+            name === 'turnStop1' ? TX('練習は 1 分ほどです。') : '', '', null);
   } else if (name === 'slow') {
     T.scale = CONFIG.tutSlowScale;
     T.base = tutJudgedCount();
@@ -8958,7 +8978,7 @@ if (!debugMode) {
 
 /* =========================================================================
    §19.10 遊ばれた回数を数える（★v8.47.1）
-   MIC のサイトの計測と同じ受け口へ、「開いた」「練習の続きを滑り終えた」「1 本滑り終えた」「ロゴを押した」と、★v8.49.1 最初の練習の進み具合・何日目かの区分だけを送る。
+   MIC のサイトの計測と同じ受け口へ、「開いた」「練習の続きを滑り終えた」「1 本滑り終えた」「ロゴを押した」と、★v8.49.1 最初の練習の進み具合・何日目かの区分、★v8.49.2 開いた時の端末の言葉だけを送る。
    ★名前・個人を見分ける番号・Cookie・点数は送らない。ロゴと最初の練習（game_first）のほかは、同じタブで 30 分に 1 回まで（保存が使えない端末では、開き直すたびに数える）。
    ★a=ev だけを送る（a=hit や n を送ると、サイトのアクセス数に混ざる）。名前を cta_ で始めないこと。
    ★失敗しても何もしない。待たない。ゲームには影響させない。公開ページ以外（手元・試作）では送らない。
@@ -8966,10 +8986,13 @@ if (!debugMode) {
 var COUNT = (function(){
   var KEY = 'mogulChallenge.count.v1', VISIT = 'mogulChallenge.visit.v1', FIRST = 'mogulChallenge.first.v1', first = null, on = false, done = 3, utm = {}, ref = '';
   function cut(v, n){ return String(v || '').slice(0, n); }
+  /* ★v8.49.2 端末の言葉（例 ja-JP・en-US）。言語と地域の形のものだけ。ほかの形なら空 */
+  function lang(){ var m = /^[a-z]{2,3}(-[a-z]{4})?(-([a-z]{2}|\d{3}))?(?=-|$)/i.exec(navigator.language || ''); return m ? m[0] : ''; }
   function send(name, detail, lost){                     // lost＝送れなかったときに呼ぶ
     try {
       var w = window.innerWidth || 0, o = { a: 'ev', p: CONFIG.countPath, e: name, ed: cut(detail, 60), r: ref,
         us: cut(utm.s, 40), um: cut(utm.m, 40), uc: cut(utm.c, 60), s: w && w < 768 ? 'mobile' : w && w < 1024 ? 'tablet' : 'desktop' };
+      if (name === 'game_open') o.l = lang();
       var q = Object.keys(o).map(function(k){ return k + '=' + encodeURIComponent(o[k]); }).join('&');
       fetch(CONFIG.countUrl + '?' + q, { mode: 'no-cors', keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer' })['catch'](lost || function(){});
     } catch (e) { /* 数えられなくても遊べる */ }
