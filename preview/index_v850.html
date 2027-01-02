@@ -573,14 +573,24 @@
   #stage.narrow .langBtn span,#stage.shortres .langBtn span{display:none;}
   #stage.narrow .langBtn,#stage.shortres .langBtn{padding:0 6px;}
   /* ===== ★v8.50 みんなのランキング（§19.9）===== */
-  #tourSubRow.on5{gap:4px;} #tourSubRow.on5 .bigbtn.sm,#stage.shortres #tourSubRow.on5 .bigbtn.sm{padding:9px 7px;letter-spacing:0;}
-  #stage.narrow #tourSubRow.on5{gap:3px;flex-wrap:nowrap;} #stage.narrow #tourSubRow.on5 .bigbtn.sm{padding:9px 4px;letter-spacing:-.02em;font-size:10px;white-space:nowrap;}
+  /* 最初の画面の大きな RANKING。右側は 2 行ぶんの場所を先に取り、読み込みのあとで画面を動かさない */
+  .rkBar{appearance:none;display:flex;flex-shrink:0;align-items:center;gap:10px;width:100%;max-width:300px;height:48px;margin:10px auto 0;padding:0 14px;background:#fff;border:2px solid #f2b705;border-radius:12px;box-shadow:0 2px 8px rgba(10,40,80,.18);color:#0f2744;font-family:inherit;text-align:left;cursor:pointer;}
+  .rkBar[hidden],#btnPostBig[hidden]{display:none;} .rkBar:active{background:#fff6d6;}
+  .rkBar b{flex:0 0 auto;font-size:15px;font-weight:900;letter-spacing:.06em;}
+  .rkBar span{flex:1 1 auto;min-width:0;text-align:right;line-height:1.35;} .rkBar i,.rkBar em{display:block;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .rkBar i{font-size:10px;color:#2b4c70;} .rkBar em{display:flex;justify-content:flex-end;gap:6px;font-size:13px;font-weight:900;font-variant-numeric:tabular-nums;} .rkBar u{text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis;} .rkBar i:empty{display:none;}
+  #stage.shortres .rkBar{height:44px;margin-top:6px;} #stage.shortres #tourOverlay.hasRk{padding-top:8px;padding-bottom:8px;}
+  /* 結果画面の、点数のすぐ下の大きなボタン */
+  #btnPostBig{appearance:none;display:block;flex-shrink:0;width:100%;max-width:300px;min-height:54px;margin:10px auto 0;padding:6px 12px;border:0;border-radius:14px;background:#ffd23f;box-shadow:0 3px 0 #d99e00,0 6px 14px rgba(10,30,60,.22);color:#0f2744;font-family:inherit;cursor:pointer;}
+  #btnPostBig:active{background:#f2b705;box-shadow:none;} #btnPostBig i{display:block;font-style:normal;font-size:12px;font-weight:700;line-height:1.4;} #btnPostBig b{display:block;font-size:17px;font-weight:900;line-height:1.35;letter-spacing:.02em;}
+  #stage.shortres #btnPostBig{min-height:48px;margin-top:6px;padding:3px 10px;} #stage.shortres #btnPostBig b{font-size:16px;}
   #resBtnRow .bigbtn.pg{font-size:11px;letter-spacing:.02em;padding:12px 14px;color:#1667c8;border-color:#1667c8;}
   /* ボタンが 1 つ増えるので、そろって並ぶときは字間と余白を詰め、下の協賛枠を動かさない */
   #resBtnRow .bigbtn.cmp.on5,#resBtnRow .bigbtn.rp.on5,#resBtnRow.on5 .bigbtn.pg{padding-left:10px;padding-right:10px;letter-spacing:.02em;white-space:nowrap;} #resBtnRow.on5{column-gap:6px;}
   #resBtnRow.on5.one{column-gap:4px;} #resBtnRow.on5.one .bigbtn.cmp,#resBtnRow.on5.one .bigbtn.rp.on5,#resBtnRow.on5.one .bigbtn.pg{padding-left:8px;padding-right:8px;letter-spacing:0;}
   /* 日本語より長い言語。4 つのボタンを 1 段に収める */
   :lang(en) #resBtnRow.on5.one .bigbtn,:lang(de) #resBtnRow.on5.one .bigbtn,:lang(fi) #resBtnRow.on5.one .bigbtn{padding-left:5px;padding-right:5px;letter-spacing:-.01em;}
+  :lang(en) #resBtnRow.on5.one.big .bigbtn{font-size:12px;letter-spacing:-.02em;} :lang(en) #resBtnRow.on5.one.big .bigbtn.rp{font-size:11px;}
   body.typing #rotateOv{display:none;}
   .rkLink:disabled{opacity:.6;text-decoration:none;}
   #rkTabs{display:flex;gap:6px;margin:0 0 10px;}
@@ -734,6 +744,7 @@
     <div id="startBtnRow">
       <button class="bigbtn" id="btnStart" type="button">START</button>
     </div>
+    <button class="rkBar" id="btnStartRank" type="button" hidden><b>RANKING</b><span><i></i><em></em></span></button>
     <div id="startSubRow">
       <button class="bigbtn ghost sm" id="btnTour" type="button">TOUR</button>
       <button class="bigbtn ghost sm" id="btnTut"  type="button">TUTORIAL</button>
@@ -767,10 +778,10 @@
       <button class="bigbtn" id="btnTourStart" type="button">START</button>
       <button class="bigbtn ghost sm" id="btnSample" type="button">▶ 見本</button>
     </div>
+    <button class="rkBar" id="btnTourRank" type="button" hidden><b>RANKING</b><span><i></i><em></em></span></button>
     <div id="tourSubRow">
       <button class="bigbtn ghost sm" id="btnFree"     type="button">FREE PLAY</button>
       <button class="bigbtn ghost sm" id="btnTourTut"  type="button">TUTORIAL</button>
-      <button class="bigbtn ghost sm" id="btnTourRank" type="button" hidden>RANKING</button>
       <button class="bigbtn ghost sm" id="btnTourHelp" type="button">HELP</button>
       <button class="bigbtn ghost sm" id="btnSound2"   type="button">♪ ON</button>
     </div>
@@ -857,6 +868,7 @@
       <div class="resNote" style="text-align:center">スタート画面の HELP でいつでも読めます</div>
       <div class="resNote" style="text-align:center">どのくらい遊ばれているかを知るため、<br>開いたこと、滑り終えたこと、ロゴを押したこと、<br>最初の練習でどこまで進んだか・どこでやめたか、<br>この端末で遊ぶのが何日目か（その月で初めてか）を、<br>どこから来たか、画面の大きさの区分、端末の言葉、<br>大会や難易度、押した画面と一緒に、<br>MIC の記録（Google の仕組み）へ送ります。<br>名前や、個人を見分ける番号は送りません。</div>
       <div class="resNote" id="helpRank" style="text-align:center" hidden>「順位にのせる」を使ったときは別に、<br>ニックネームと滑りの内容、この端末の目印（乱数）を、<br>ランキングの置き場（Cloudflare の仕組み）へ送ります。<br>そのあと順位を見るときは目印とニックネームを、<br>消すときは目印を送ります。<br>「結果を共有」の画像には、ニックネームと順位、点が入ります。<br>共有したあとの画像は、ここからは消せません。</div>
+      <div class="resNote" id="helpRank2" style="text-align:center" hidden>最初の画面と結果の画面では、順位表を読み込みます。<br>このとき、あなたの名前や点は送りません。</div>
     </div>
   </div>
 
@@ -931,6 +943,7 @@
       <div><span class="resScoreV" id="resTotal">0.00</span><span class="resScoreMax"> / <span id="resTotalMax">100</span></span></div>
       <div id="resMaxTag"></div>
       <div id="resPb"></div>
+      <button id="btnPostBig" type="button" hidden><i aria-live="polite"></i><b>みんなの順位にのせる</b></button>
       <div id="scoreBand">
         <div class="sbCell c-turn"><div class="sbK">TURNS</div>
           <div class="sbV" id="resScore">0.0</div>
@@ -1081,6 +1094,12 @@ var I18N = { langs:["en", "fr", "fi", "ko", "sv", "de", "it", "zh"],
     "MOGUL CHALLENGE の{0}で、みんなの順位 {1} 位（{2} 点）！":["MOGUL CHALLENGE, {0}: I’m No. {1} in the ranking with {2} pts!","MOGUL CHALLENGE, {0} : je suis n° {1} au classement avec {2} pts !","MOGUL CHALLENGE, {0}: olen rankingissa sijalla {1}, {2} p!","MOGUL CHALLENGE {0}에서 모두의 순위 {1}위 ({2}점)!","MOGUL CHALLENGE, {0}: plats {1} på rankningen med {2} p!","MOGUL CHALLENGE, {0}: Platz {1} in der Rangliste mit {2} Pkt.!","MOGUL CHALLENGE, {0}: sono {1}º in classifica con {2} pt!","MOGUL CHALLENGE {0}：排行榜第 {1} 名（{2} 分）！"],
     "MOGUL CHALLENGE の{0}で {1} 点！":["MOGUL CHALLENGE, {0}: {1} pts!","MOGUL CHALLENGE, {0} : {1} pts !","MOGUL CHALLENGE, {0}: {1} p!","MOGUL CHALLENGE {0}에서 {1}점!","MOGUL CHALLENGE, {0}: {1} p!","MOGUL CHALLENGE, {0}: {1} Pkt.!","MOGUL CHALLENGE, {0}: {1} pt!","MOGUL CHALLENGE {0}：{1} 分！"],
     "{0}（ゲームの順位）":["{0} (game ranking)","{0} (classement du jeu)","{0} (pelin ranking)","{0} (게임 순위)","{0} (spelets rankning)","{0} (Spiel-Rangliste)","{0} (classifica del gioco)","{0}（游戏排行榜）"],
+    "{0}　いまの 1 位":["{0} · No. 1 now","{0} · n° 1 actuel","{0} · kärjessä nyt","{0} 현재 1위","{0} · etta just nu","{0} · aktuell Platz 1","{0} · 1º posto ora","{0} · 目前第 1 名"],
+    "1 番乗りになれます！":["Be the first!","La première place est libre !","Ole ensimmäinen!","첫 번째가 될 수 있습니다!","Bli först!","Platz 1 ist noch frei!","Il primo posto è libero!","来当第一个吧！"],
+    "みんなの順位を見る":["See the ranking","Voir le classement","Katso ranking","모두의 순위 보기","Se topplistan","Rangliste ansehen","Vedi la classifica","查看大家的排名"],
+    "自己ベストが出ました！":["New personal best!","Nouveau record personnel !","Uusi oma ennätys!","개인 최고 기록이 나왔습니다!","Nytt personbästa!","Neuer persönlicher Bestwert!","Nuovo record personale!","刷新个人最佳！"],
+    "この点なら、みんなの中で {0} 位！":["This score would rank No. {0}!","Ce score vous placerait n° {0} !","Tällä tuloksella sija {0}!","이 점수면 전체 {0}위!","Det här räcker till plats {0}!","Damit wärst du auf Platz {0}!","Con questo punteggio saresti {0}º!","这个分数可排第 {0} 名！"],
+    "最初の画面と結果の画面では、順位表を読み込みます。<br>このとき、あなたの名前や点は送りません。":["The start and result screens load the ranking.<br>Your name and score are not sent when this happens.","Les écrans d’accueil et de résultat chargent le classement.<br>Votre nom et votre score ne sont pas envoyés à ce moment-là.","Aloitus- ja tulosnäyttö lataavat rankingin.<br>Nimeäsi tai tulostasi ei lähetetä silloin.","첫 화면과 결과 화면에서는 순위표를 불러옵니다.<br>이때 이름이나 점수는 보내지 않습니다.","Start- och resultatskärmen laddar topplistan.<br>Ditt namn och resultat skickas inte då.","Start- und Ergebnisbildschirm laden die Rangliste.<br>Dein Name und dein Ergebnis werden dabei nicht gesendet.","Le schermate iniziale e dei risultati caricano la classifica.<br>In quel momento nome e punteggio non vengono inviati.","开始画面和结果画面会读取排行榜。<br>此时不会发送你的名字和分数。"],
     "画面をタップでスキップ":["Tap the screen to skip","Touchez l’écran pour passer","Ohita napauttamalla näyttöä","화면을 탭하면 건너뜁니다","Tryck på skärmen för att hoppa över","Zum Überspringen tippen","Tocca lo schermo per proseguire","点击屏幕跳过"],
     "残り <b id=\"progLeftV\">{0}</b> コブ":["Moguls left: <b id=\"progLeftV\">{0}</b>","Bosses restantes : <b id=\"progLeftV\">{0}</b>","Kumpareita jäljellä: <b id=\"progLeftV\">{0}</b>","남은 모굴 <b id=\"progLeftV\">{0}</b>개","Pucklar kvar: <b id=\"progLeftV\">{0}</b>","Buckel übrig: <b id=\"progLeftV\">{0}</b>","Gobbe rimaste: <b id=\"progLeftV\">{0}</b>","剩余 <b id=\"progLeftV\">{0}</b> 个雪包"],
     "▲ AIR {0}（コブなし）":["▲ AIR {0} (no moguls)","▲ AIR {0} (sans bosses)","▲ AIR {0} (ei kumpareita)","▲ AIR {0} (모굴 없음)","▲ AIR {0} (inga pucklar)","▲ AIR {0} (keine Buckel)","▲ AIR {0} (senza gobbe)","▲ AIR {0}（无雪包）"],
@@ -3549,6 +3568,7 @@ function trickShortLabel(t){
 }
 
 function renderTour(db){
+  rankHome('t:' + tourBestKey(tourEv(TOUR.key)));          // ★v8.50
   var ev = tourEv(TOUR.key), idx = tourIdx(TOUR.key);
   var prev = idx > 0 ? CONFIG.tour[idx - 1] : null;
 
@@ -4967,6 +4987,7 @@ function showStartOverlay(){
   elRankOv.classList.add('hidden');
   elHelpOv.classList.add('hidden');
   elStartOv.classList.remove('hidden');
+  rankHome('f:' + CONFIG.difficulty);                  // ★v8.50
 }
 
 // 公式コース長＝スタートゲート〜フィニッシュライン（§7.3 v2.4 で訂正）。
@@ -8781,6 +8802,7 @@ function sampleEnd(){
   showJudge(null);
   updateHud();
   ptNoticeMaybe();             // ★v8.6 見本のあとに知らせを出す
+  rankHome('t:' + tourBestKey(tourEv(TOUR.key)));   // ★v8.50 見本の間は読み込みを止めているので、ここで読む
 }
 function sampleSeen(){
   try { return window.localStorage.getItem(SAMPLE_KEY) === '1'; } catch (e) { return true; }   // 読めない＝自動で流さない
@@ -9123,11 +9145,12 @@ G.lastMs = performance.now();
 /* =========================================================================
    ★v8.50 みんなのランキング（§19.9）
    ・滑りを送るのは、滑ったあとに本人が「のせる」を押したときだけ。見るときは順位表の名前と、登録に使った合言葉だけを送る
+   ・最初の画面の 1 位と、結果画面の「○位」は、表の名前だけを送って順位表を読み、端末の中で数える（rankPeek）
    ・点は端末の言い値ではなく、滑りの中身（判定の数・タイム・技）からサーバーが計算し直す
    ・CONFIG.onlineRankUrl が空なら、ボタンも画面も出さない（v8.49 と同じ）
    ・通信できなくても、滑走・自分の記録（records.v1・tour.v1）には影響しない
    ========================================================================= */
-var RANK = { tab:'all', board:null, from:'home', seq:0, cache:{}, busy:false, gen:0, del:'', goneAt:-1e9 };   // del：'' ／ 'ask'（もう一度押すと消す）／ 'busy'（消している）
+var RANK = { tab:'all', board:null, from:'home', seq:0, cache:{}, busy:false, gen:0, del:'', goneAt:-1e9, peek:{}, home:null, homeTm:0, bigRun:null };   // del：'' ／ 'ask'（もう一度押すと消す）／ 'busy'（消している）
 var RANK_ERR = {
   offline:'通信できませんでした。電波のよい所で、もう一度ためしてください。',
   busy:'いま混み合っています。1 分ほど待ってからためしてください。',
@@ -9174,6 +9197,49 @@ function rankCall(path, body){
       return j;
     }, function(){ clearTimeout(tm); throw { code:'offline' }; });
 }
+
+/* ---- 最初の画面と結果画面に出す分 ---- */
+/* 表の上位の点だけを読む。自分の点・名前・合言葉は送らない。60 秒は使い回す。
+   読めなかったときは画面に何も知らせず、30 秒は読み直さない（同じ回線の人の「混み合っています」を増やさないため） */
+function rankPeek(board, cb){
+  var c = RANK.peek[board], gen = RANK.gen;
+  if (c && performance.now() - c.at < (c.bad ? 30000 : 60000)) { if (c.d) cb(c.d); else if (!c.bad) c.cbs.push(cb); return; }
+  c = RANK.peek[board] = { at:performance.now(), d:null, cbs:[cb] };
+  rankCall('/v1/board', { board:board, peek:true }).then(function(d){
+    if (gen !== RANK.gen || RANK.peek[board] !== c) return;
+    if (!(d.top instanceof Array)) throw { code:'server' };   // 形のおかしい返事は、読めなかったのと同じ扱い
+    c.d = d; c.cbs.splice(0).forEach(function(f){ f(d); });
+  }).catch(function(){ c.bad = true; c.d = null; c.cbs = []; });
+}
+/* 点が何位にあたるか。同じ点は同じ順位。上位 500 人に入らなければ 0 */
+function rankPlace(d, total){
+  if (!(d.sc instanceof Array)) return 0;
+  var v = Math.round(total * 100), n = d.sc.filter(function(x){ return x > v; }).length;
+  return n >= d.sc.length && d.more ? 0 : n + 1;
+}
+/* 最初の画面の大きな RANKING。画面を出すのを待たせないよう、少しあとで読む */
+function rankHome(board){
+  if (!rankOn() || !RANK) return;
+  var bar = document.getElementById(board.charAt(0) === 't' ? 'btnTourRank' : 'btnStartRank'), i = bar.querySelector('i'), em = bar.querySelector('em');
+  var put = function(d){
+    var x = d && d.top[0], b = rankBoardOf(board);
+    i.textContent = x ? TX('{0}　いまの 1 位', b.chip) : '';
+    em.innerHTML = x ? '<u>' + spEsc(x.name) + '</u>' + (+x.s).toFixed(2) : spEsc(d ? TX('1 番乗りになれます！') : TX('みんなの順位を見る'));
+  };
+  bar.hidden = false; RANK.home = board;
+  var c = RANK.peek[board];
+  put(c && c.d);
+  clearTimeout(RANK.homeTm);
+  RANK.homeTm = setTimeout(function(){
+    if (elTourOv.classList.contains('hidden') && elStartOv.classList.contains('hidden')) return;   // もう滑り始めた
+    rankPeek(board, function(d){ if (RANK.home === board) put(d); });
+  }, 400);
+}
+/* この端末からのせた、いちばん良い点（表ごと）。自分の記録だけが消えたときに、低い点を「自己ベスト」とすすめないため */
+function rankSent(){
+  try { var o = JSON.parse(window.localStorage.getItem(CONFIG.onlineRankKey + '.best')); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+}
+function rankSentSave(o){ try { window.localStorage.setItem(CONFIG.onlineRankKey + '.best', JSON.stringify(o)); } catch (e) { /* 無視 */ } }
 
 /* ---- 順位の画面 ---- */
 function rankOpen(from){
@@ -9261,11 +9327,12 @@ function rankDelete(){
   RANK.del = 'busy'; rankDelDraw();
   var fin = function(){ RANK.del = ''; rankDelDraw(); };
   rankCall('/v1/forget', { key:id.key }).then(function(){
-    rankIdSave({ v:1, key:id.key, names:[] }); RANK.cache = {}; RANK.gen++; RANK.goneAt = performance.now();   // 合言葉は残す（次にのせるときも同じ端末として扱う）
+    rankIdSave({ v:1, key:id.key, names:[] }); RANK.cache = {}; RANK.peek = {}; rankSentSave({}); RANK.gen++; RANK.goneAt = performance.now();   // 合言葉は残す（次にのせるときも同じ端末として扱う）
     fin();
     if (G) G.posted = false;
     rankPostBtn();
     if (!elRankOv.classList.contains('hidden') && RANK.tab === 'all') rankDraw();
+    if (RANK.home) rankHome(RANK.home);                  // もう最初の画面に戻っていたら、消した名前を残さない
   }).catch(function(e){ fin(); if (RANK.tab === 'all') document.getElementById('rkMsg').textContent = rankErr(e && e.code); });
 }
 
@@ -9276,13 +9343,28 @@ function rankBoardOfRun(){
   if (!i || i.tutorial || !rankOn()) return null;
   return rankBoardOf(i.tour ? 't:' + tourBestKey(tourEv(i.key)) : 'f:' + G.score.difficulty);
 }
+/* 大きく出すのは、自己ベストで、まだのせていないときだけ。毎回だと「もう一度」へ進む流れを止めるため */
+function rankBigOn(b){
+  return !!b && recordsAvailable && !G.posted && !!G.pbInfo.isPb && !(+rankSent()[b.id] >= +G.score.totalScore.toFixed(2));
+}
 function rankPostBtn(){
-  var b = document.getElementById('btnPost');
-  b.hidden = !rankBoardOfRun();
+  var b = document.getElementById('btnPost'), big = document.getElementById('btnPostBig'), bd = rankBoardOfRun(), on = rankBigOn(bd), run = G;
+  var tour = !!bd && !!G.pbInfo.tour;
+  big.hidden = !on; RANK.bigRun = on ? run : null;
+  b.hidden = !bd || on;                                  // 大きいほうを出すときは、下の小さいほうは出さない
   b.textContent = G && G.posted ? TX('順位を見る') : TX('順位にのせる');
-  document.getElementById('resBtnRow').classList.toggle('on5', !b.hidden);
-  document.getElementById('resBtnRow').classList.toggle('one', !b.hidden && !!G.pbInfo.tour && document.getElementById('btnNext').hidden);   // 4 つなら 1 段に収める
-  ['btnReplay','btnRetry','btnNext','btnResHome'].forEach(function(k){ document.getElementById(k).classList.toggle('on5', !b.hidden); });
+  document.getElementById('resBtnRow').classList.toggle('on5', !!bd);
+  document.getElementById('resBtnRow').classList.toggle('one', tour && (on || document.getElementById('btnNext').hidden));   // 4 つなら 1 段に収める
+  document.getElementById('resBtnRow').classList.toggle('big', on);
+  ['btnReplay','btnRetry','btnNext','btnResHome'].forEach(function(k){ document.getElementById(k).classList.toggle('on5', !!bd); });
+  if (!on) return;
+  big.querySelector('i').textContent = TX('自己ベストが出ました！');   // 順位が分かるまで（通信できないときは、このまま）
+  rankPeek(bd.id, function(d){
+    if (RANK.bigRun !== run) return;                     // 自動リプレイの間は G が写しに替わっているので、G では比べない
+    var r = rankPlace(d, run.score.totalScore);
+    if (!d.n) big.querySelector('i').textContent = TX('1 番乗りになれます！');
+    else if (r) big.querySelector('i').textContent = TX('この点なら、みんなの中で {0} 位！', r);
+  });
 }
 function rankPostOpen(){
   var b = rankBoardOfRun();
@@ -9318,7 +9400,8 @@ function rankPostSend(){
   RANK.busy = true; go.disabled = true; msg.textContent = ''; go.textContent = TX('送っています…');
   var done = function(){ RANK.busy = false; go.disabled = false; go.textContent = TX('のせる'); };
   rankCall('/v1/submit', { board:b.id, key:id.key, name:name, run:rankRunData() }).then(function(d){
-    done(); run.posted = true; RANK.goneAt = -1e9; RANK.gen++;
+    done(); run.posted = true; RANK.goneAt = -1e9; RANK.gen++; RANK.peek = {};
+    if (d.me) { var sent = rankSent(); sent[b.id] = Math.max(+sent[b.id] || 0, d.me.s); rankSentSave(sent); }
     if (d.me && d.me.name !== name) { id.names[0] = d.me.name; rankIdSave(id); }   // サーバーが整えた名前にそろえる
     RANK.cache = {}; RANK.cache[b.id] = { at:performance.now(), d:d };
     if (G !== run || elPostOv.classList.contains('hidden')) return;
@@ -9333,12 +9416,14 @@ function rankPostSend(){
 var elPostOv = document.getElementById('postOverlay');
 BGM.els.push(elPostOv);
 if (rankOn()) {
-  document.getElementById('btnTourRank').hidden = false;
-  document.getElementById('tourSubRow').classList.add('on5');
+  document.getElementById('btnRank').hidden = true;     // フリープレイの画面も、大きいほうにまとめる
+  document.getElementById('helpRank2').hidden = false;
   document.getElementById('rkUi').hidden = false;
   document.getElementById('helpRank').hidden = false;
 }
-document.getElementById('btnTourRank').addEventListener('click', function(){ rankOpen('home'); });
+['btnTourRank', 'btnStartRank'].forEach(function(k){ document.getElementById(k).addEventListener('click', function(){ rankOpen('home'); }); });
+document.getElementById('btnPostBig').addEventListener('click', rankPostOpen);
+if (rankOn()) { elTourOv.classList.add('hasRk'); if (TOUR.mode !== 'tour') rankHome('f:' + CONFIG.difficulty); else if (TOUR.key) rankHome('t:' + tourBestKey(tourEv(TOUR.key))); }   // 起動したときの画面は、ここより先に出ている
 document.getElementById('btnPost').addEventListener('click', rankPostOpen);
 document.getElementById('btnPostGo').addEventListener('click', rankPostSend);
 document.getElementById('btnPostNo').addEventListener('click', rankPostClose);
